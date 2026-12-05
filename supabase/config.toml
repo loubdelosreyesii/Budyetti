@@ -1,0 +1,10 @@
+project_id = "budyetti"
+
+[auth]
+enabled = true
+enable_signup = true
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
