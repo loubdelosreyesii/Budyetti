@@ -15,9 +15,11 @@ import {
   LockKeyhole,
   LogOut,
   Plus,
+  PiggyBank,
   Search,
   Settings,
   ShieldCheck,
+  ShoppingBasket,
   Sparkles,
   Trash2,
   Upload,
@@ -28,6 +30,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { GroceryModule } from "@/components/grocery-module";
+import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
+import { calculateBudgetActuals } from "@/lib/budget";
+import { cardCycleSummary, cardStatementBreakdown, phpMoney } from "@/lib/cards";
+import { useBudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
 import {
   extractStatement,
@@ -38,7 +45,7 @@ import {
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 type Statement = Database["public"]["Tables"]["statements"]["Row"];
 type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
-type Tab = "overview" | "cards" | "import" | "settings";
+type Tab = "overview" | "budget" | "cards" | "import" | "groceries" | "settings";
 type Draft = {
   name: string;
   issuer: string;
@@ -115,10 +122,6 @@ function shortDate(date: string) {
   );
 }
 
-function currencyName(code: string) {
-  return currencies.find(([value]) => value === code)?.[1] ?? code;
-}
-
 function makeDraft(card?: Card): Draft {
   if (!card) return { ...emptyDraft };
   return {
@@ -147,6 +150,7 @@ export function Dashboard({
   const [cards, setCards] = useState<Card[]>([]);
   const [statements, setStatements] = useState<Statement[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [cardPayments, setCardPayments] = useState<Database["public"]["Tables"]["card_payments"]["Row"][]>([]);
   const [defaultCurrency, setDefaultCurrency] = useState("PHP");
   const [cycle, setCycle] = useState("");
   const [selectedCardIds, setSelectedCardIds] = useState<string[] | null>(null);
@@ -171,6 +175,100 @@ export function Dashboard({
   const [savingStatement, setSavingStatement] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const budget = useBudgetData(previewMode);
+  const budgetData = useMemo(() => ({
+    incomeSources: budget.incomeSources,
+    categories: budget.categories,
+    plans: budget.plans,
+    incomeSnapshots: budget.incomeSnapshots,
+    allocations: budget.allocations,
+    cardAllocations: budget.cardAllocations,
+    subcategories: budget.subcategories,
+    subcategoryAllocations: budget.subcategoryAllocations,
+    cardPayments: budget.cardPayments,
+    groceryCarts: budget.groceryCarts,
+  }), [
+    budget.allocations,
+    budget.cardAllocations,
+    budget.cardPayments,
+    budget.categories,
+    budget.subcategories,
+    budget.subcategoryAllocations,
+    budget.groceryCarts,
+    budget.incomeSnapshots,
+    budget.incomeSources,
+    budget.plans,
+  ]);
+  const currentBudget = useMemo(
+    () => calculateBudgetActuals({
+      month: currentDate.slice(0, 7),
+      currency: defaultCurrency,
+      ...budgetData,
+    }),
+    [budgetData, currentDate, defaultCurrency],
+  );
+  const groceryCategoryBudget = currentBudget.categories.find((category) => category.category_key === "groceries");
+
+  async function updateGroceryBudget(amount: number) {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      throw new Error("Connect Supabase to update the grocery budget.");
+    }
+    const groceryCategory = budget.categories.find((category) => category.system_key === "groceries");
+    if (!groceryCategory) {
+      throw new Error("The Groceries budget category is unavailable.");
+    }
+    const planId = currentBudget.plan?.id;
+    const currentAllocations = budget.allocations.filter((allocation) => allocation.plan_id === planId);
+    const activeBudgetCardIds = new Set(
+      cards
+        .filter((card) => !card.deleted_at && card.currency === currentBudget.currency)
+        .map((card) => card.id),
+    );
+    const currentCardAllocations = budget.cardAllocations
+      .filter((allocation) =>
+        allocation.plan_id === planId &&
+        allocation.card_id !== null &&
+        activeBudgetCardIds.has(allocation.card_id),
+      )
+      .flatMap((allocation) => allocation.card_id
+        ? [{ card_id: allocation.card_id, amount: Number(allocation.amount) }]
+        : []);
+    const currentSubcategoryAllocations = budget.subcategoryAllocations
+      .filter((allocation) => allocation.plan_id === planId && allocation.subcategory_id)
+      .flatMap((allocation) => allocation.subcategory_id
+        ? [{
+            category_id: allocation.category_id,
+            subcategory_id: allocation.subcategory_id,
+            amount: Number(allocation.amount),
+          }]
+        : []);
+    const { error: saveError } = await supabase.rpc("save_budget_plan", {
+      p_month: `${currentDate.slice(0, 7)}-01`,
+      p_currency: currentBudget.currency,
+      p_notes: currentBudget.plan?.notes ?? "",
+      p_starting_amount_mode: currentBudget.plan?.starting_amount_mode ?? "carry_forward",
+      p_allocations: budget.categories.map((category) => ({
+        category_id: category.id,
+        amount: category.id === groceryCategory.id
+          ? amount
+          : Number(currentAllocations.find((allocation) => allocation.category_id === category.id)?.amount ?? 0),
+      })),
+      p_card_allocations: currentCardAllocations,
+      p_subcategories: budget.subcategories
+        .filter((subcategory) => !subcategory.deleted_at)
+        .map((subcategory) => ({
+          id: subcategory.id,
+          category_id: subcategory.category_id,
+          name: subcategory.name,
+        })),
+      p_subcategory_allocations: currentSubcategoryAllocations,
+    });
+    if (saveError) {
+      throw new Error(saveError.message);
+    }
+    await budget.refresh();
+  }
 
   const activeCards = useMemo(() => cards.filter((card) => !card.deleted_at), [cards]);
   const deletedCards = useMemo(() => cards.filter((card) => card.deleted_at), [cards]);
@@ -194,20 +292,23 @@ export function Dashboard({
     }
     setLoading(true);
     setError("");
-    const [cardResult, statementResult, transactionResult, settingsResult] = await Promise.all([
+    const [cardResult, statementResult, transactionResult, paymentResult, settingsResult] = await Promise.all([
       supabase.from("credit_cards").select("*").order("name"),
       supabase.from("statements").select("*").order("statement_end_date", { ascending: false }),
       supabase.from("transactions").select("*").order("transaction_date", { ascending: false }),
+      supabase.from("card_payments").select("*").order("paid_at", { ascending: false }),
       supabase.from("user_settings").select("default_currency").maybeSingle(),
     ]);
     const failure =
       cardResult.error ?? statementResult.error ?? transactionResult.error ?? settingsResult.error;
-    if (failure) {
-      setError(failure.message);
+    const loadFailure = failure ?? paymentResult.error;
+    if (loadFailure) {
+      setError(loadFailure.message);
     } else {
       setCards(cardResult.data ?? []);
       setStatements(statementResult.data ?? []);
       setTransactions(transactionResult.data ?? []);
+      setCardPayments(paymentResult.data ?? []);
       setDefaultCurrency(settingsResult.data?.default_currency ?? "PHP");
     }
     setLoading(false);
@@ -228,6 +329,7 @@ export function Dashboard({
   const cycleTransactions = transactions.filter((transaction) =>
     visibleStatementIds.has(transaction.statement_id),
   );
+  const cardsCycleSummary = cardCycleSummary(cycleStatements, cardPayments);
   const historyStatements = statements.filter((statement) => selectedIds.includes(statement.card_id));
   const historyCycles = [...new Set(historyStatements.map((statement) => monthKey(statement.statement_end_date)))].sort();
   const currenciesInCycle = [...new Set(cycleStatements.map((statement) => statement.currency))];
@@ -239,6 +341,7 @@ export function Dashboard({
   const filteredCards = activeCards.filter((card) =>
     `${card.name} ${card.issuer} ${card.network}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const selectedFilteredCards = filteredCards.filter((card) => selectedIds.includes(card.id));
 
   function showMessage(message: string) {
     setNotice(message);
@@ -488,9 +591,22 @@ export function Dashboard({
   }
 
   async function signOut() {
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) await supabase.auth.signOut();
-    router.push("/auth");
+    setError("");
+    try {
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) {
+        setError("Sign out is unavailable because Supabase is not configured.");
+        return;
+      }
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        setError("We couldn't sign you out. Check your connection and try again.");
+        return;
+      }
+      window.location.replace("/auth");
+    } catch {
+      setError("We couldn't sign you out. Check your connection and try again.");
+    }
   }
 
   function beginEdit(card: Card) {
@@ -507,8 +623,10 @@ export function Dashboard({
 
   const navItems: { id: Tab; title: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", title: "Overview", icon: LayoutDashboard },
+    { id: "budget", title: "Budget", icon: PiggyBank },
     { id: "cards", title: "Cards", icon: CreditCard },
     { id: "import", title: "Import statement", icon: FileText },
+    { id: "groceries", title: "Groceries", icon: ShoppingBasket },
     { id: "settings", title: "Settings", icon: Settings },
   ];
 
@@ -652,14 +770,48 @@ export function Dashboard({
           </div>
         )}
 
-        {tab === "cards" && <div className="page-content">
+        {tab === "cards" && <div className="page-content cards-page">
           <div className="page-heading"><div><h1>Your cards</h1><p>Manage your credit cards without storing card numbers or CVV.</p></div><button className="button primary" onClick={beginAddCard}><Plus size={17} /> Add card</button></div>
-          <div className="card-toolbar"><label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cards" aria-label="Search cards" /></label><span className="subtle-label">{activeCards.length} active {activeCards.length === 1 ? "card" : "cards"}</span></div>
-          {filteredCards.length ? <div className="cards-grid">{filteredCards.map((card) => <article className="managed-card" key={card.id}>
-            <div className={`card-visual ${card.network.toLowerCase().replaceAll(" ", "-")}`}><span className="card-visual-brand">{card.issuer || card.network}</span><CreditCard size={22} /><strong>{card.name}</strong><small>{card.network} · {currencyName(card.currency)}</small></div>
-            <div className="managed-card-details"><div><span>Credit limit</span><strong>{card.credit_limit === null ? "Not set" : money(card.credit_limit, card.currency)}</strong></div><div><span>APR</span><strong>{card.apr === null ? "Not set" : `${card.apr}%`}</strong></div><div><span>Statements</span><strong>{statements.filter((statement) => statement.card_id === card.id).length}</strong></div></div>
+          <section className="filter-bar cards-filter-bar" aria-label="Cards filters">
+            <label className="filter-control"><span>Cycles ending</span><select value={effectiveCycle} onChange={(event) => setCycle(event.target.value)} aria-label="Cards cycles ending">{(cycles.length ? cycles : [effectiveCycle]).map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}</select><ChevronDown size={14} /></label>
+            <span className="filter-divider" />
+            <div className="filter-control card-filter"><span>Cards:</span><div className="card-filter-options">{activeCards.map((card) => <label className={`filter-chip ${selectedIds.includes(card.id) ? "selected" : ""}`} key={card.id}><input type="checkbox" checked={selectedIds.includes(card.id)} onChange={() => toggleCardFilter(card.id)} />{card.name}<X size={13} /></label>)}</div></div>
+          </section>
+          <section className="metric-grid cards-summary-grid" aria-label="Cards payment summary">
+            <Metric icon={WalletCards} label="Total amount due" value={phpMoney(cardsCycleSummary.remainingDue)} tone="green" suffix={`${phpMoney(cardsCycleSummary.remainingDue)} remaining after payments`} />
+            <Metric icon={CreditCard} label="Statement amount" value={phpMoney(cardsCycleSummary.statementAmount)} />
+            <Metric icon={ArrowUpRight} label="Payments applied" value={phpMoney(cardsCycleSummary.paymentsApplied)} />
+            <Metric icon={ListFilter} label="Active cards" value={String(activeCards.filter((card) => selectedIds.includes(card.id)).length)} />
+          </section>
+          <div className="card-toolbar"><label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cards" aria-label="Search cards" /></label><span className="subtle-label">{selectedFilteredCards.length} selected {selectedFilteredCards.length === 1 ? "card" : "cards"}</span></div>
+          {selectedFilteredCards.length ? <div className="cards-grid">{selectedFilteredCards.map((card) => {
+            const statement = cycleStatements
+              .filter((item) => item.card_id === card.id)
+              .sort((left, right) => right.statement_end_date.localeCompare(left.statement_end_date))[0];
+            const breakdown = statement
+              ? cardStatementBreakdown(statement, cardPayments, statements)
+              : { statementAmount: 0, paymentsApplied: 0, remainingDue: 0 };
+            return <article className="managed-card" key={card.id}>
+            <div className={`card-visual ${card.network.toLowerCase().replaceAll(" ", "-")}`}><span className="card-visual-brand">{card.issuer || card.network}</span><CreditCard size={22} /><strong>{card.name}</strong><small>{card.network} · Philippine peso</small>{breakdown.paymentsApplied > 0 && <span className="card-payment-badge"><Check size={11} /> Payment applied</span>}</div>
+            <div className="managed-card-details cards-due-breakdown"><div><span>Statement amount</span><strong>{phpMoney(breakdown.statementAmount)}</strong></div><div><span>Payments applied</span><strong>{phpMoney(breakdown.paymentsApplied)}</strong></div><div><span>Remaining due</span><strong className="cards-remaining-due">{phpMoney(breakdown.remainingDue)}</strong></div></div>
             <div className="managed-card-footer"><span>{card.issuer || "Issuer not set"}</span><div><button className="button secondary small" onClick={() => beginEdit(card)}>Edit</button><button className="icon-button danger-icon" aria-label={`Delete ${card.name}`} title="Delete card" onClick={() => { setDeleteTarget(card); setDeleteMode("recoverable"); setTypedCardName(""); }}><Trash2 size={16} /></button></div></div>
-          </article>)}</div> : <section className="panel empty-cards"><div className="empty-illustration"><CreditCard size={29} /></div><h2>{search ? "No matching cards" : "Add your first card"}</h2><p>{search ? "Try a different search term." : "Save only the details you need to organize card statements. Full card numbers and CVV are not collected."}</p>{!search && <button className="button primary" onClick={beginAddCard}><Plus size={16} /> Add a card</button>}</section>}
+          </article>;})}</div> : <section className="panel empty-cards"><div className="empty-illustration"><CreditCard size={29} /></div><h2>{search ? "No matching cards" : "Add your first card"}</h2><p>{search ? "Try a different search term." : "Save only the details you need to organize card statements. Full card numbers and CVV are not collected."}</p>{!search && <button className="button primary" onClick={beginAddCard}><Plus size={16} /> Add a card</button>}</section>}
+          <CardPaymentsPanel
+            previewMode={previewMode}
+            currentDate={currentDate}
+            defaultCurrency={defaultCurrency}
+            cards={activeCards}
+            payments={cardPayments}
+            statements={statements}
+            selectedCardIds={selectedIds}
+            cycle={effectiveCycle}
+            data={budgetData}
+            dataError={budget.error}
+            onPaymentsChange={async (updater) => {
+              setCardPayments((current) => updater(current));
+              await budget.refresh();
+            }}
+          />
           <section className="panel deleted-panel"><div className="panel-heading"><div className="section-title"><Trash2 size={18} /><h2>Recently deleted</h2></div><span className="subtle-label">Recoverable for 30 days</span></div>
             {deletedCards.length ? <div className="deleted-list">{deletedCards.map((card) => {
               const daysLeft = Math.max(0, 30 - Math.floor((new Date(currentDate).getTime() - new Date(card.deleted_at ?? currentDate).getTime()) / 86400000));
@@ -710,6 +862,30 @@ export function Dashboard({
           </section>
           <section className="panel settings-panel"><div className="section-title"><ShieldCheck size={18} /><h2>Privacy & data</h2></div><ul className="privacy-list"><li><Check size={16} /> Statement files are read locally and never sent to the server.</li><li><Check size={16} /> Only statement and transaction details you review and confirm are saved.</li><li><Check size={16} /> Full credit-card numbers and CVV are never requested.</li><li><Check size={16} /> Your records are protected by database row-level security.</li></ul></section>
         </div>}
+
+        {tab === "groceries" && <GroceryModule
+          previewMode={previewMode}
+          currentDate={currentDate}
+          budgetStatus={{
+            currency: currentBudget.currency,
+            allocated: Number(groceryCategoryBudget?.amount ?? 0),
+            spent: currentBudget.grocerySpend,
+            configured: Boolean(currentBudget.plan && groceryCategoryBudget),
+            foreignSpending: currentBudget.foreignGrocerySpending,
+          }}
+          onCartChanged={() => void budget.refresh()}
+          onUpdateBudget={updateGroceryBudget}
+        />}
+        {tab === "budget" && <BudgetModule
+          previewMode={previewMode}
+          currentDate={currentDate}
+          defaultCurrency={defaultCurrency}
+          cards={cards}
+          data={budgetData}
+          loading={budget.loading}
+          dataError={budget.error}
+          onRefresh={budget.refresh}
+        />}
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); }}><Icon size={20} /><span>{title === "Import statement" ? "Import" : title}</span></button>)}</nav>

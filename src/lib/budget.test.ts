@@ -1,0 +1,397 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  budgetDraftHasChanges,
+  budgetStatus,
+  budgetSummary,
+  calculateBudgetActuals,
+  cardAllocationsExceedParent,
+  cardActualAllocation,
+  categoryActualAllocation,
+  categoryAllocationTotal,
+  categoryRemaining,
+  createUuid,
+  groceryPurchasePreview,
+  isValidAllocationInput,
+  subcategoryAllocationsByCategory,
+  subcategoryAssignment,
+  subcategoryAllocationsExceedParents,
+  validateSubcategoryDraft,
+  monthlyIncomeAmount,
+  monthlyIncomeTotals,
+  projectedPlanIncome,
+  totalMonthlyIncome,
+  validateActualAllocationInput,
+  type BudgetAllocation,
+  type BudgetPlan,
+  type CardPayment,
+  type GroceryCart,
+  type IncomeSource,
+  type SubcategoryDraft,
+  roundMoney,
+} from "./budget.ts";
+
+test("monthly income normalizes each supported frequency", () => {
+  assert.equal(monthlyIncomeAmount(1000, "weekly"), 4333.33);
+  assert.equal(monthlyIncomeAmount(1000, "biweekly"), 2166.67);
+  assert.equal(monthlyIncomeAmount(1000, "quarterly"), 333.33);
+  assert.equal(monthlyIncomeAmount(12000, "yearly"), 1000);
+  assert.equal(monthlyIncomeAmount(1000, "unknown"), 0);
+});
+
+test("monthly income totals remain separated by saved currency", () => {
+  const sources: IncomeSource[] = [
+    { id: "i1", user_id: "user", name: "Salary", income_type: "salary", amount: 80000, currency: "PHP", frequency: "monthly", starting_amount_enabled: false, starting_amount: 0, starting_amount_month: "2026-06-01", notes: "", active: true, created_at: "", updated_at: "" },
+    { id: "i2", user_id: "user", name: "Consulting", income_type: "freelance", amount: 500, currency: "USD", frequency: "monthly", starting_amount_enabled: false, starting_amount: 0, starting_amount_month: "2026-06-01", notes: "", active: true, created_at: "", updated_at: "" },
+    { id: "i3", user_id: "user", name: "Inactive", income_type: "salary", amount: 10000, currency: "PHP", frequency: "monthly", starting_amount_enabled: false, starting_amount: 0, starting_amount_month: "2026-06-01", notes: "", active: false, created_at: "", updated_at: "" },
+  ];
+
+  assert.equal(totalMonthlyIncome(sources, "PHP"), 80000);
+  assert.deepEqual(monthlyIncomeTotals(sources), [
+    { currency: "PHP", amount: 80000 },
+    { currency: "USD", amount: 500 },
+  ]);
+});
+
+test("projected plan income adds starting amounts once or resets them monthly", () => {
+  const sources: IncomeSource[] = [{
+    id: "i1",
+    user_id: "user",
+    name: "Salary",
+    income_type: "salary",
+    amount: 80000,
+    currency: "PHP",
+    frequency: "monthly",
+    starting_amount_enabled: true,
+    starting_amount: 5000,
+    starting_amount_month: "2026-06-01",
+    notes: "",
+    active: true,
+    created_at: "",
+    updated_at: "",
+  }];
+  const plans: BudgetPlan[] = [{
+    id: "june",
+    user_id: "user",
+    plan_month: "2026-06-01",
+    currency: "PHP",
+    income_snapshot: 85000,
+    recurring_income_snapshot: 80000,
+    starting_amount_snapshot: 5000,
+    carry_forward_snapshot: 0,
+    unallocated_snapshot: 12000,
+    starting_amount_mode: "carry_forward",
+    notes: "",
+    created_at: "",
+    updated_at: "",
+  }];
+
+  assert.deepEqual(projectedPlanIncome({
+    month: "2026-06",
+    currency: "PHP",
+    mode: "carry_forward",
+    plans: [],
+    incomeSources: sources,
+  }), {
+    recurringIncome: 80000,
+    startingAmount: 5000,
+    carryForward: 0,
+    available: 85000,
+  });
+  assert.deepEqual(projectedPlanIncome({
+    month: "2026-07",
+    currency: "PHP",
+    mode: "carry_forward",
+    plans,
+    incomeSources: sources,
+  }), {
+    recurringIncome: 80000,
+    startingAmount: 0,
+    carryForward: 12000,
+    available: 92000,
+  });
+  assert.deepEqual(projectedPlanIncome({
+    month: "2026-07",
+    currency: "PHP",
+    mode: "reset_monthly",
+    plans,
+    incomeSources: sources,
+  }), {
+    recurringIncome: 80000,
+    startingAmount: 5000,
+    carryForward: 0,
+    available: 85000,
+  });
+  assert.deepEqual(projectedPlanIncome({
+    month: "2026-07",
+    currency: "PHP",
+    mode: "carry_forward",
+    plans,
+    incomeSources: sources.map((source) => ({ ...source, starting_amount_month: "2026-07-01" })),
+  }), {
+    recurringIncome: 80000,
+    startingAmount: 5000,
+    carryForward: 12000,
+    available: 97000,
+  });
+});
+
+test("budget actuals include completed same-currency groceries and manual card payments only", () => {
+  const plans = [{
+    id: "plan",
+    user_id: "user",
+    plan_month: "2026-06-01",
+    currency: "PHP",
+    income_snapshot: 10000,
+    recurring_income_snapshot: 10000,
+    starting_amount_snapshot: 0,
+    carry_forward_snapshot: 0,
+    unallocated_snapshot: 5000,
+    starting_amount_mode: "carry_forward",
+    notes: "",
+    created_at: "",
+    updated_at: "",
+  }] satisfies BudgetPlan[];
+  const carts: GroceryCart[] = [
+    { id: "g1", user_id: "user", name: "June", frequency: "monthly", start_date: "2026-06-01", end_date: "2026-06-30", status: "completed", completed_at: "2026-06-03T10:00:00Z", currency: "PHP", total: 1200, created_at: "", updated_at: "" },
+    { id: "g2", user_id: "user", name: "Later", frequency: "monthly", start_date: "2026-06-01", end_date: "2026-06-30", status: "in_progress", completed_at: null, currency: "PHP", total: 5000, created_at: "", updated_at: "" },
+    { id: "g3", user_id: "user", name: "Foreign", frequency: "monthly", start_date: "2026-06-01", end_date: "2026-06-30", status: "completed", completed_at: "2026-06-04T10:00:00Z", currency: "USD", total: 20, created_at: "", updated_at: "" },
+  ];
+  const payments: CardPayment[] = [
+    { id: "p1", user_id: "user", card_id: "card", card_name: "Card", paid_at: "2026-06-05", currency: "PHP", amount: 800, notes: "", created_at: "" },
+    { id: "p2", user_id: "user", card_id: "card", card_name: "Card", paid_at: "2026-05-05", currency: "PHP", amount: 900, notes: "", created_at: "" },
+    { id: "p3", user_id: "user", card_id: "foreign-card", card_name: "Foreign", paid_at: "2026-06-05", currency: "USD", amount: 4, notes: "", created_at: "" },
+  ];
+  const allocations: BudgetAllocation[] = [
+    { id: "a1", plan_id: "plan", category_id: "groceries", category_key: "groceries", category_name: "Groceries", category_color: "#08a84f", category_icon: "shopping-basket", category_notes: "", amount: 3000, created_at: "" },
+    { id: "a2", plan_id: "plan", category_id: "cards", category_key: "credit_cards", category_name: "Credit Cards", category_color: "#8070c5", category_icon: "credit-card", category_notes: "", amount: 2000, created_at: "" },
+  ];
+
+  const result = calculateBudgetActuals({
+    month: "2026-06",
+    currency: "PHP",
+    plans,
+    allocations,
+    incomeSources: [],
+    incomeSnapshots: [],
+    cardAllocations: [],
+    groceryCarts: carts,
+    cardPayments: payments,
+  });
+
+  assert.equal(result.spent, 2000);
+  assert.equal(result.grocerySpend, 1200);
+  assert.equal(result.cardSpend, 800);
+  assert.deepEqual(result.foreignSpending, [
+    { currency: "USD", amount: 24 },
+  ]);
+  assert.equal(result.remaining, 8000);
+});
+
+test("budget summary and category remaining update from current drafts", () => {
+  assert.deepEqual(budgetSummary(12000, {
+    groceries: "3500.25",
+    credit_cards: "2000",
+    utilities: "",
+  }), {
+    availableIncome: 12000,
+    allocated: 5500.25,
+    unallocatedIncome: 6499.75,
+  });
+  assert.equal(categoryRemaining(3500.25, 1000.75), 2499.5);
+});
+
+test("card sub-allocations validate without double-counting the parent total", () => {
+  const categories = { groceries: "3500", credit_cards: "2000" };
+  const cards = { card_one: "1200", card_two: "800" };
+
+  assert.equal(categoryAllocationTotal(categories), 5500);
+  assert.equal(cardAllocationsExceedParent(2000, cards), false);
+  assert.equal(cardAllocationsExceedParent(1999.99, cards), true);
+  assert.equal(budgetSummary(10000, categories).allocated, 5500);
+  assert.equal(isValidAllocationInput("-1"), false);
+  assert.equal(isValidAllocationInput("12.345"), false);
+  assert.equal(isValidAllocationInput("12.34"), true);
+  assert.equal(isValidAllocationInput(""), true);
+  assert.deepEqual(subcategoryAllocationsByCategory(
+    { rent: "800", repairs: "200", tuition: "500" },
+    { rent: "housing", repairs: "housing", tuition: "education" },
+  ), { housing: 1000, education: 500 });
+  assert.equal(subcategoryAllocationsExceedParents(
+    { housing: "1000", education: "400" },
+    { rent: "800", repairs: "200", tuition: "500" },
+    { rent: "housing", repairs: "housing", tuition: "education" },
+  ), true);
+});
+
+test("subcategory CRUD validation and assignment calculations", () => {
+  const rows: SubcategoryDraft[] = [
+    { id: "electricity", categoryId: "utilities", name: "Electricity", allocation: "2500" },
+    { id: "water", categoryId: "utilities", name: "Water", allocation: "700" },
+  ];
+
+  assert.deepEqual(subcategoryAssignment(5000, ["2500", "700"]), {
+    assignedAmount: 3200,
+    parentAllocation: 5000,
+    leftToAssign: 1800,
+  });
+
+  test("actual allocation validation, category totals, and card payment periods", () => {
+    assert.equal(validateActualAllocationInput(""), "Enter an actual allocation.");
+    assert.equal(validateActualAllocationInput("-1"), "Enter a valid non-negative amount.");
+    assert.equal(validateActualAllocationInput("12.345"), "Enter a valid non-negative amount.");
+    assert.equal(validateActualAllocationInput("12.34"), "");
+    assert.equal(categoryActualAllocation([4000, 2500], 0), 6500);
+    assert.equal(categoryActualAllocation([], 750), 750);
+
+    const payments = [
+      {
+        id: "p1", user_id: "user", card_id: "card-1", card_name: "Card",
+        paid_at: "2026-11-05", amount: 9000, currency: "PHP", notes: "", created_at: "",
+      },
+      {
+        id: "p2", user_id: "user", card_id: "card-1", card_name: "Card",
+        paid_at: "2026-11-20", amount: 1000, currency: "PHP", notes: "", created_at: "",
+      },
+      {
+        id: "p3", user_id: "user", card_id: "card-1", card_name: "Card",
+        paid_at: "2026-10-20", amount: 500, currency: "PHP", notes: "", created_at: "",
+      },
+      {
+        id: "p4", user_id: "other", card_id: "card-1", card_name: "Card",
+        paid_at: "2026-11-20", amount: 700, currency: "USD", notes: "", created_at: "",
+      },
+    ] satisfies CardPayment[];
+    assert.equal(cardActualAllocation("card-1", "2026-11", "PHP", payments), 10000);
+    assert.equal(cardActualAllocation("card-1", "2026-10", "PHP", payments), 500);
+    assert.equal(cardActualAllocation("card-1", "2026-11", "USD", payments), 700);
+  });
+  assert.equal(validateSubcategoryDraft({
+    name: "  electricity ",
+    allocation: "100",
+    rows,
+    categoryId: "utilities",
+  }), "A subcategory with this name already exists in this category.");
+  assert.equal(validateSubcategoryDraft({
+    name: "Internet",
+    allocation: "1800",
+    rows,
+    categoryId: "utilities",
+  }), "");
+  assert.equal(validateSubcategoryDraft({
+    name: "Internet",
+    allocation: "1800",
+    rows,
+    categoryId: "utilities",
+    excludeId: "internet",
+  }), "");
+  assert.deepEqual(rows.filter((row) => row.id !== "water"), [
+    { id: "electricity", categoryId: "utilities", name: "Electricity", allocation: "2500" },
+  ]);
+  assert.equal(roundMoney(Number.NaN), 0);
+  assert.equal(roundMoney(Number.POSITIVE_INFINITY), 0);
+  assert.equal(Object.is(roundMoney(-0.001), -0), false);
+  assert.match(createUuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("subcategory additions, edits, and removals participate in draft dirty state", () => {
+  const saved: SubcategoryDraft[] = [
+    { id: "electricity", categoryId: "utilities", name: "Electricity", allocation: "2500" },
+  ];
+  const base = {
+    allocations: { utilities: "5000" },
+    savedAllocations: { utilities: "5000" },
+    cardAllocations: {},
+    savedCardAllocations: {},
+    notes: "",
+    savedNotes: "",
+    startingAmountMode: "carry_forward" as const,
+    savedStartingAmountMode: "carry_forward" as const,
+    subcategories: saved,
+    savedSubcategories: saved,
+  };
+  assert.equal(budgetDraftHasChanges(base), false);
+  assert.equal(budgetDraftHasChanges({
+    ...base,
+    subcategories: [{ ...saved[0], name: "Power" }],
+  }), true);
+  assert.equal(budgetDraftHasChanges({
+    ...base,
+    subcategories: [],
+  }), true);
+  assert.equal(budgetDraftHasChanges({
+    ...base,
+    subcategories: [...saved, { id: "internet", categoryId: "utilities", name: "Internet", allocation: "100" }],
+  }), true);
+  assert.equal(budgetDraftHasChanges({
+    ...base,
+    subcategories: [...saved],
+  }), false);
+});
+
+test("budget drafts detect changes and return clean after discard", () => {
+  const saved = {
+    allocations: { groceries: "3000" },
+    savedAllocations: { groceries: "3000" },
+    cardAllocations: { card: "1000" },
+    savedCardAllocations: { card: "1000" },
+    notes: "Original",
+    savedNotes: "Original",
+    startingAmountMode: "carry_forward" as const,
+    savedStartingAmountMode: "carry_forward" as const,
+  };
+
+  assert.equal(budgetDraftHasChanges(saved), false);
+  assert.equal(budgetDraftHasChanges({ ...saved, allocations: { groceries: "3500" } }), true);
+  assert.equal(budgetDraftHasChanges({
+    ...saved,
+    allocations: saved.savedAllocations,
+    cardAllocations: saved.savedCardAllocations,
+    notes: saved.savedNotes,
+  }), false);
+});
+
+test("budget actuals remain isolated by month", () => {
+  const base = {
+    currency: "PHP",
+    plans: [],
+    allocations: [],
+    incomeSources: [],
+    incomeSnapshots: [],
+    cardAllocations: [],
+    groceryCarts: [{
+      id: "g1",
+      user_id: "user",
+      name: "June",
+      frequency: "monthly",
+      start_date: "2026-06-01",
+      end_date: "2026-06-30",
+      status: "completed",
+      completed_at: "2026-06-03T10:00:00Z",
+      currency: "PHP",
+      total: 1200,
+      created_at: "",
+      updated_at: "",
+    }] satisfies GroceryCart[],
+    cardPayments: [],
+  };
+
+  assert.equal(calculateBudgetActuals({ ...base, month: "2026-06" }).grocerySpend, 1200);
+  assert.equal(calculateBudgetActuals({ ...base, month: "2026-07" }).grocerySpend, 0);
+});
+
+test("budget status and grocery preview flag thresholds and overspending", () => {
+  assert.equal(budgetStatus(0, 0), "Not budgeted");
+  assert.equal(budgetStatus(0, 10), "Not budgeted");
+  assert.equal(budgetStatus(100, 79.99), "On track");
+  assert.equal(budgetStatus(100, 80), "Near limit");
+  assert.equal(budgetStatus(100, 100), "Near limit");
+  assert.equal(budgetStatus(100, 100.01), "Overspent");
+  assert.deepEqual(groceryPurchasePreview(12000, 11500, 2000), {
+    current: 11500,
+    after: 13500,
+    remaining: -1500,
+    utilization: 112.5,
+    overBy: 1500,
+  });
+});

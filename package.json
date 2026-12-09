@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "fflate": "^0.8.3",
     "lucide-react": "^1.85.0",
     "next": "16.4.6",
     "pdfjs-dist": "^5.5.207",

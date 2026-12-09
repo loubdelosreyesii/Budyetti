@@ -31,6 +31,346 @@ export type Database = {
         { user_id: string; default_currency?: string },
         { default_currency?: string }
       >;
+      grocery_carts: Table<
+        {
+          id: string;
+          user_id: string;
+          name: string;
+          frequency: string;
+          start_date: string;
+          end_date: string;
+          currency: string;
+          status: string;
+          total: number;
+          completed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          name: string;
+          frequency: string;
+          start_date: string;
+          end_date: string;
+          currency?: string;
+          status?: string;
+          total?: number;
+        },
+        Partial<{
+          name: string;
+          frequency: string;
+          start_date: string;
+          end_date: string;
+          currency: string;
+          status: string;
+          total: number;
+          completed_at: string | null;
+        }>
+      >;
+      grocery_items: Table<
+        {
+          id: string;
+          cart_id: string;
+          name: string;
+          quantity: number;
+          unit: string;
+          unit_price: number;
+          in_cart: boolean;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          cart_id: string;
+          name: string;
+          quantity: number;
+          unit: string;
+          unit_price: number;
+          in_cart?: boolean;
+        },
+        Partial<{
+          name: string;
+          quantity: number;
+          unit: string;
+          unit_price: number;
+          in_cart: boolean;
+        }>
+      >;
+      budget_income_sources: Table<
+        {
+          id: string;
+          user_id: string;
+          name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          frequency: string;
+          starting_amount_enabled: boolean;
+          starting_amount: number;
+          starting_amount_month: string;
+          notes: string;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          name: string;
+          income_type: string;
+          amount: number;
+          currency?: string;
+          frequency: string;
+          starting_amount_enabled?: boolean;
+          starting_amount?: number;
+          notes?: string;
+          active?: boolean;
+        },
+        Partial<{
+          name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          frequency: string;
+          starting_amount_enabled: boolean;
+          starting_amount: number;
+          starting_amount_month: string;
+          notes: string;
+          active: boolean;
+        }>
+      >;
+      budget_categories: Table<
+        {
+          id: string;
+          user_id: string;
+          system_key: string | null;
+          name: string;
+          color: string;
+          icon: string;
+          notes: string;
+          deleted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          system_key?: string | null;
+          name: string;
+          color?: string;
+          icon?: string;
+          notes?: string;
+        },
+        Partial<{
+          name: string;
+          color: string;
+          icon: string;
+          notes: string;
+          deleted_at: string | null;
+        }>
+      >;
+      budget_plans: Table<
+        {
+          id: string;
+          user_id: string;
+          plan_month: string;
+          currency: string;
+          income_snapshot: number;
+          recurring_income_snapshot: number;
+          starting_amount_snapshot: number;
+          carry_forward_snapshot: number;
+          unallocated_snapshot: number;
+          starting_amount_mode: string;
+          notes: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          plan_month: string;
+          currency: string;
+          income_snapshot?: number;
+          recurring_income_snapshot?: number;
+          starting_amount_snapshot?: number;
+          carry_forward_snapshot?: number;
+          unallocated_snapshot?: number;
+          starting_amount_mode?: string;
+          notes?: string;
+        },
+        Partial<{
+          plan_month: string;
+          currency: string;
+          income_snapshot: number;
+          recurring_income_snapshot: number;
+          starting_amount_snapshot: number;
+          carry_forward_snapshot: number;
+          unallocated_snapshot: number;
+          starting_amount_mode: string;
+          notes: string;
+        }>
+      >;
+      budget_subcategories: Table<
+        {
+          id: string;
+          user_id: string;
+          category_id: string;
+          name: string;
+          deleted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          category_id: string;
+          name: string;
+        },
+        Partial<{
+          name: string;
+          deleted_at: string | null;
+        }>
+      >;
+      budget_income_snapshots: Table<
+        {
+          id: string;
+          plan_id: string;
+          source_name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          frequency: string;
+          monthly_amount: number;
+          starting_amount_enabled: boolean;
+          starting_amount: number;
+          starting_amount_month: string;
+          created_at: string;
+        },
+        {
+          plan_id: string;
+          source_name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          frequency: string;
+          monthly_amount: number;
+          starting_amount_enabled: boolean;
+          starting_amount: number;
+          starting_amount_month: string;
+        },
+        Partial<{
+          source_name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          frequency: string;
+          monthly_amount: number;
+          starting_amount_enabled: boolean;
+          starting_amount: number;
+          starting_amount_month: string;
+        }>
+      >;
+      budget_allocations: Table<
+        {
+          id: string;
+          plan_id: string;
+          category_id: string;
+          category_key: string | null;
+          category_name: string;
+          category_color: string;
+          category_icon: string;
+          category_notes: string;
+          amount: number;
+          created_at: string;
+        },
+        {
+          plan_id: string;
+          category_id: string;
+          category_key?: string | null;
+          category_name: string;
+          category_color: string;
+          category_icon: string;
+          category_notes?: string;
+          amount: number;
+        },
+        Partial<{
+          category_name: string;
+          category_color: string;
+          category_icon: string;
+          category_notes: string;
+          amount: number;
+        }>
+      >;
+      budget_card_allocations: Table<
+        {
+          id: string;
+          plan_id: string;
+          card_id: string | null;
+          card_name: string;
+          amount: number;
+          created_at: string;
+        },
+        {
+          plan_id: string;
+          card_id?: string | null;
+          card_name: string;
+          amount: number;
+        },
+        Partial<{
+          card_id: string | null;
+          card_name: string;
+          amount: number;
+        }>
+      >;
+      budget_subcategory_allocations: Table<
+        {
+          id: string;
+          plan_id: string;
+          category_id: string;
+          subcategory_id: string | null;
+          subcategory_name: string;
+          amount: number;
+          created_at: string;
+        },
+        {
+          plan_id: string;
+          category_id: string;
+          subcategory_id?: string | null;
+          subcategory_name: string;
+          amount: number;
+        },
+        Partial<{
+          category_id: string;
+          subcategory_id: string | null;
+          subcategory_name: string;
+          amount: number;
+        }>
+      >;
+      card_payments: Table<
+        {
+          id: string;
+          user_id: string;
+          card_id: string | null;
+          card_name: string;
+          amount: number;
+          currency: string;
+          paid_at: string;
+          notes: string;
+          created_at: string;
+        },
+        {
+          user_id: string;
+          card_id: string;
+          card_name: string;
+          amount: number;
+          currency: string;
+          paid_at: string;
+          notes?: string;
+        },
+        Partial<{
+          card_id: string | null;
+          card_name: string;
+          amount: number;
+          currency: string;
+          paid_at: string;
+          notes: string;
+        }>
+      >;
       credit_cards: Table<
         {
           id: string;
@@ -148,6 +488,45 @@ export type Database = {
       };
       purge_expired_cards: {
         Args: Record<string, never>;
+        Returns: number;
+      };
+      complete_grocery_cart: {
+        Args: { p_cart_id: string };
+        Returns: string;
+      };
+      reuse_grocery_items: {
+        Args: { p_cart_id: string; p_items: Json };
+        Returns: number;
+      };
+      import_grocery_items: {
+        Args: { p_cart_id: string; p_items: Json };
+        Returns: {
+          id: string;
+          cart_id: string;
+          name: string;
+          quantity: number;
+          unit: string;
+          unit_price: number;
+          in_cart: boolean;
+          created_at: string;
+          updated_at: string;
+        }[];
+      };
+      save_budget_plan: {
+        Args: {
+          p_month: string;
+          p_currency: string;
+          p_notes: string;
+          p_starting_amount_mode: string;
+          p_allocations: Json;
+          p_card_allocations: Json;
+          p_subcategories: Json;
+          p_subcategory_allocations: Json;
+        };
+        Returns: string;
+      };
+      delete_budget_categories: {
+        Args: { p_category_ids: string[] };
         Returns: number;
       };
     };

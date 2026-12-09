@@ -1,29 +1,34 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import type { Database } from "@/lib/database.types";
+import {
+  authContextHeaders,
+  hasSupabaseSessionCookie,
+} from "@/lib/supabase/auth-context";
+import { resolveSupabaseConfiguration } from "@/lib/supabase/config";
 
-export async function proxy(request: NextRequest) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseKey) return NextResponse.next({ request });
+export function proxy(request: NextRequest) {
+  const configuration = resolveSupabaseConfiguration();
+  if (configuration.status !== "configured") return NextResponse.next({ request });
 
-  let response = NextResponse.next({ request });
-  const supabase = createServerClient<Database>(supabaseUrl, supabaseKey, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value),
-        );
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options),
-        );
-      },
-    },
-  });
-  await supabase.auth.getUser();
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete(authContextHeaders.status);
+  requestHeaders.delete(authContextHeaders.email);
+  const hasSession = hasSupabaseSessionCookie(
+    request.cookies.getAll().map(({ name }) => name),
+  );
+  requestHeaders.set(
+    authContextHeaders.status,
+    hasSession ? "session-present" : "unauthenticated",
+  );
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  applyNoStoreHeaders(response);
   return response;
+}
+
+function applyNoStoreHeaders(response: NextResponse) {
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Expires", "0");
+  response.headers.set("Pragma", "no-cache");
 }
 
 export const config = {
