@@ -189,6 +189,46 @@ export function categoryRemaining(allocated: number, actual: number) {
   return roundMoney(allocated - actual);
 }
 
+export function categoryAmounts({
+  allocation,
+  actualAllocation,
+  subcategories,
+  subcategoryActualAllocations,
+  additionalChildAllocations = [],
+  additionalChildActualAllocations = [],
+}: {
+  allocation: string | number;
+  actualAllocation: string | number;
+  subcategories: Pick<SubcategoryDraft, "id" | "allocation">[];
+  subcategoryActualAllocations: Record<string, string>;
+  additionalChildAllocations?: (string | number)[];
+  additionalChildActualAllocations?: (string | number)[];
+}) {
+  const calculatedFromSubcategories =
+    subcategories.length > 0 || additionalChildAllocations.length > 0;
+  const allocated = calculatedFromSubcategories
+    ? roundMoney(
+        [...subcategories.map((subcategory) => subcategory.allocation), ...additionalChildAllocations]
+          .reduce<number>((total, amount) => total + nonNegativeMoney(amount), 0),
+      )
+    : nonNegativeMoney(allocation);
+  const actual = calculatedFromSubcategories
+    ? roundMoney(
+        [
+          ...subcategories.map((subcategory) => subcategoryActualAllocations[subcategory.id] ?? "0"),
+          ...additionalChildActualAllocations,
+        ].reduce<number>((total, amount) => total + nonNegativeMoney(amount), 0),
+      )
+    : nonNegativeMoney(actualAllocation);
+  return {
+    allocation: allocated,
+    actualAllocation: actual,
+    remaining: categoryRemaining(allocated, actual),
+    status: budgetStatus(allocated, actual),
+    calculatedFromSubcategories,
+  };
+}
+
 export function cardAllocationsExceedParent(
   parentAllocation: number,
   cardAllocations: Record<string, string>,

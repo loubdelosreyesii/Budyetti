@@ -7,6 +7,7 @@ import {
   calculateBudgetActuals,
   cardAllocationsExceedParent,
   cardActualAllocation,
+  categoryAmounts,
   categoryActualAllocation,
   categoryAllocationTotal,
   categoryRemaining,
@@ -292,6 +293,105 @@ test("subcategory CRUD validation and assignment calculations", () => {
   assert.equal(roundMoney(Number.POSITIVE_INFINITY), 0);
   assert.equal(Object.is(roundMoney(-0.001), -0), false);
   assert.match(createUuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("category amounts roll up subcategory values and preserve standalone amounts", () => {
+  const subcategories: SubcategoryDraft[] = [
+    { id: "electricity", categoryId: "utilities", name: "Electricity", allocation: "2500.10" },
+    { id: "water", categoryId: "utilities", name: "Water", allocation: "700.20" },
+  ];
+  const actuals = { electricity: "2100.05", water: "800.25" };
+
+  assert.deepEqual(categoryAmounts({
+    allocation: "9999",
+    actualAllocation: "999",
+    subcategories,
+    subcategoryActualAllocations: actuals,
+  }), {
+    allocation: 3200.30,
+    actualAllocation: 2900.30,
+    remaining: 300,
+    status: "Near limit",
+    calculatedFromSubcategories: true,
+  });
+  assert.deepEqual(categoryAmounts({
+    allocation: "3500.25",
+    actualAllocation: "1000.75",
+    subcategories: [],
+    subcategoryActualAllocations: actuals,
+  }), {
+    allocation: 3500.25,
+    actualAllocation: 1000.75,
+    remaining: 2499.5,
+    status: "On track",
+    calculatedFromSubcategories: false,
+  });
+});
+
+test("credit card rows roll up into the main category", () => {
+  assert.deepEqual(categoryAmounts({
+    allocation: "9000",
+    actualAllocation: "8000",
+    subcategories: [],
+    subcategoryActualAllocations: {},
+    additionalChildAllocations: ["4000.10", "2500.20"],
+    additionalChildActualAllocations: [3500.05, 2000.25],
+  }), {
+    allocation: 6500.30,
+    actualAllocation: 5500.30,
+    remaining: 1000,
+    status: "Near limit",
+    calculatedFromSubcategories: true,
+  });
+  assert.deepEqual(categoryAmounts({
+    allocation: "9000",
+    actualAllocation: "8000",
+    subcategories: [],
+    subcategoryActualAllocations: {},
+  }), {
+    allocation: 9000,
+    actualAllocation: 8000,
+    remaining: 1000,
+    status: "Near limit",
+    calculatedFromSubcategories: false,
+  });
+});
+
+test("subcategory edits, additions, and deletions recalculate category rollups", () => {
+  const initial: SubcategoryDraft[] = [
+    { id: "electricity", categoryId: "utilities", name: "Electricity", allocation: "2500" },
+  ];
+  const input = {
+    allocation: "5000",
+    actualAllocation: "0",
+    subcategoryActualAllocations: { electricity: "2000", internet: "300" },
+  };
+
+  assert.equal(categoryAmounts({ ...input, subcategories: initial }).allocation, 2500);
+  assert.equal(categoryAmounts({
+    ...input,
+    subcategories: initial.map((row) => ({ ...row, allocation: "2750.50" })),
+  }).remaining, 750.50);
+  assert.deepEqual(categoryAmounts({
+    ...input,
+    subcategories: [
+      ...initial,
+      { id: "internet", categoryId: "utilities", name: "Internet", allocation: "1200" },
+    ],
+  }), {
+    allocation: 3700,
+    actualAllocation: 2300,
+    remaining: 1400,
+    status: "On track",
+    calculatedFromSubcategories: true,
+  });
+  assert.deepEqual(categoryAmounts({ ...input, subcategories: [] }), {
+    allocation: 5000,
+    actualAllocation: 0,
+    remaining: 5000,
+    status: "On track",
+    calculatedFromSubcategories: false,
+  });
 });
 
 test("subcategory additions, edits, and removals participate in draft dirty state", () => {

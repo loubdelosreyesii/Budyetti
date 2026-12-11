@@ -34,6 +34,15 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /saveActualAllocation\(subcategory\.id\)/);
   assert.match(component, /saveActualAllocation\(category\.id\)/);
   assert.match(component, /!hasSubcategories && !autoTracked/);
+  assert.match(component, /From subcategories/);
+  assert.match(component, /budget-calculated-value/);
+  assert.match(component, /calculatedFromSubcategories && <span className="budget-subcategory-badge">/);
+  assert.match(component, /calculatedFromSubcategories\s+\? <span className="budget-calculated-value">/);
+  assert.match(component, /additionalChildAllocations: category\.system_key === "credit_cards"\s+\? activeCards\.map/);
+  assert.match(component, /additionalChildActualAllocations: syncedCardActuals/);
+  assert.match(component, /Edit subcategory amounts to update the \{category\.name\} totals\./);
+  assert.match(component, /aria-label=\{`Edit \$\{subcategory\.name\} allocation`\}/);
+  assert.match(component, /setSubcategoryDraftState\(\{\s*month: selectedMonth,\s*values: subcategoryDrafts\.map/);
   assert.match(component, /role="alert"/);
   assert.match(component, /role="alertdialog"/);
   assert.match(component, /event\.key !== "Tab"/);
@@ -41,13 +50,45 @@ test("category budget exposes accessible table and expandable card controls", ()
 });
 
 test("category budget includes stacked mobile cards and visible save state", () => {
+  assert.ok(
+    component.indexOf('className="budget-summary-grid"') <
+      component.indexOf('className="budget-charts-grid"') &&
+      component.indexOf('className="budget-charts-grid"') <
+      component.indexOf('className="budget-main-grid"'),
+  );
   assert.match(styles, /@media \(max-width: 700px\)/);
   assert.match(styles, /grid-template-areas: "category status" "allocated actual" "remaining actions"/);
   assert.match(styles, /budget-subcategory-row/);
+  assert.match(styles, /budget-subcategory-badge/);
+  assert.match(styles, /budget-calculated-value/);
+  assert.match(styles, /budget-active-toggle input\[type="checkbox"\] \{ width: 15px; min-width: 15px; height: 15px; margin: 0; padding: 0;/);
   assert.match(styles, /min-height: 44px/);
   assert.match(component, /Unsaved Changes/);
   assert.match(component, /Discard Changes/);
   assert.match(component, /Save Monthly Plan/);
+});
+
+test("budget charts expose accessible expanded views", () => {
+  assert.match(component, /onExpand=\{\(trigger\) => openExpandedChart\("income-distribution", trigger\)\}/);
+  assert.match(component, /onExpand=\{\(trigger\) => openExpandedChart\("budget-allocation", trigger\)\}/);
+  assert.match(component, /onExpand=\{\(trigger\) => openExpandedChart\("income-vs-budget", trigger\)\}/);
+  assert.match(component, /function ExpandedBudgetChartDialog/);
+  assert.match(component, /aria-modal="true" aria-labelledby="expanded-budget-chart-title"/);
+  assert.match(component, /event\.key === "Escape"/);
+  assert.match(component, /event\.key !== "Tab"/);
+  assert.match(component, /requestAnimationFrame\(\(\) => chartTriggerRef\.current\?\.focus\(\)\)/);
+  assert.match(component, /document\.body\.style\.overflow = "hidden"/);
+  assert.match(component, /Total income/);
+  assert.match(component, /Total allocated/);
+  assert.match(component, /Selected category/);
+  assert.match(component, /Selected income source/);
+  assert.match(component, /remains after actual spending/);
+  assert.match(component, /role="group" aria-label=/);
+  assert.match(styles, /budget-chart-modal/);
+  assert.match(styles, /budget-expanded-donut/);
+  assert.match(styles, /budget-expanded-bars/);
+  assert.match(styles, /@media \(max-width: 790px\)/);
+  assert.match(styles, /budget-chart-modal \{ width: 100%; max-height: calc\(100vh - 16px\)/);
 });
 
 test("subcategory persistence enforces authenticated ownership and draft payloads", () => {

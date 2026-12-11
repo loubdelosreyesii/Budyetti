@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
@@ -21,7 +21,7 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/postcss": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
