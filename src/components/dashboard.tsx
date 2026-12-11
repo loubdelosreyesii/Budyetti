@@ -32,7 +32,12 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { GroceryModule } from "@/components/grocery-module";
 import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
-import { calculateBudgetActuals } from "@/lib/budget";
+import {
+  calculateBudgetActuals,
+  defaultNearLimitPercentage,
+  normalizeNearLimitPercentage,
+  validateNearLimitPercentage,
+} from "@/lib/budget";
 import { cardCycleSummary, cardStatementBreakdown, phpMoney } from "@/lib/cards";
 import { useBudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
@@ -152,6 +157,9 @@ export function Dashboard({
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [cardPayments, setCardPayments] = useState<Database["public"]["Tables"]["card_payments"]["Row"][]>([]);
   const [defaultCurrency, setDefaultCurrency] = useState("PHP");
+  const [nearLimitPercentageInput, setNearLimitPercentageInput] = useState(String(defaultNearLimitPercentage));
+  const [nearLimitPercentage, setNearLimitPercentage] = useState(defaultNearLimitPercentage);
+  const [nearLimitPercentageError, setNearLimitPercentageError] = useState("");
   const [cycle, setCycle] = useState("");
   const [selectedCardIds, setSelectedCardIds] = useState<string[] | null>(null);
   const [search, setSearch] = useState("");
@@ -203,9 +211,10 @@ export function Dashboard({
     () => calculateBudgetActuals({
       month: currentDate.slice(0, 7),
       currency: defaultCurrency,
+      nearLimitPercentage,
       ...budgetData,
     }),
-    [budgetData, currentDate, defaultCurrency],
+    [budgetData, currentDate, defaultCurrency, nearLimitPercentage],
   );
   const groceryCategoryBudget = currentBudget.categories.find((category) => category.category_key === "groceries");
 
@@ -297,7 +306,7 @@ export function Dashboard({
       supabase.from("statements").select("*").order("statement_end_date", { ascending: false }),
       supabase.from("transactions").select("*").order("transaction_date", { ascending: false }),
       supabase.from("card_payments").select("*").order("paid_at", { ascending: false }),
-      supabase.from("user_settings").select("default_currency").maybeSingle(),
+      supabase.from("user_settings").select("default_currency,near_limit_percentage").maybeSingle(),
     ]);
     const failure =
       cardResult.error ?? statementResult.error ?? transactionResult.error ?? settingsResult.error;
@@ -310,6 +319,10 @@ export function Dashboard({
       setTransactions(transactionResult.data ?? []);
       setCardPayments(paymentResult.data ?? []);
       setDefaultCurrency(settingsResult.data?.default_currency ?? "PHP");
+      const savedThreshold = normalizeNearLimitPercentage(settingsResult.data?.near_limit_percentage);
+      setNearLimitPercentage(savedThreshold);
+      setNearLimitPercentageInput(String(savedThreshold));
+      setNearLimitPercentageError("");
     }
     setLoading(false);
   }, []);
@@ -451,6 +464,11 @@ export function Dashboard({
 
   async function saveDefaultCurrency(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const validationError = validateNearLimitPercentage(nearLimitPercentageInput);
+    if (validationError) {
+      setNearLimitPercentageError(validationError);
+      return;
+    }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setError("Connect Supabase to save settings.");
@@ -465,9 +483,16 @@ export function Dashboard({
     }
     const { error: saveError } = await supabase
       .from("user_settings")
-      .upsert({ user_id: user.id, default_currency: defaultCurrency });
+      .upsert({
+        user_id: user.id,
+        default_currency: defaultCurrency,
+        near_limit_percentage: normalizeNearLimitPercentage(nearLimitPercentageInput),
+      });
     if (saveError) setError(saveError.message);
-    else showMessage("Default currency saved. Existing statement amounts are unchanged.");
+    else {
+      setNearLimitPercentageError("");
+      showMessage("Settings saved. Existing statement amounts are unchanged.");
+    }
     setSettingsSaving(false);
   }
 
@@ -860,6 +885,29 @@ export function Dashboard({
           <section className="panel settings-panel"><div className="section-title"><WalletCards size={18} /><h2>Currency</h2></div><p className="settings-description">Choose a default for new cards and manually entered data. Imported statement amounts keep their original currency; Budyetti does not convert them.</p>
             <form className="settings-form" onSubmit={saveDefaultCurrency}><label className="form-field">Default currency<select value={defaultCurrency} onChange={(event) => setDefaultCurrency(event.target.value)}>{currencies.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
           </section>
+          <section className="panel settings-panel"><div className="section-title"><PiggyBank size={18} /><h2>Budget status</h2></div><p className="settings-description">Show Near Limit when the remaining budget is at or below this percentage of the allocation.</p>
+            <form className="settings-form" onSubmit={saveDefaultCurrency}><label className="form-field">Near Limit percentage
+              <span className="settings-percentage-input"><input
+                required
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                inputMode="decimal"
+                value={nearLimitPercentageInput}
+                aria-invalid={Boolean(nearLimitPercentageError)}
+                aria-describedby={nearLimitPercentageError ? "near-limit-percentage-error" : undefined}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setNearLimitPercentageInput(value);
+                  const validationError = validateNearLimitPercentage(value);
+                  setNearLimitPercentageError(validationError);
+                  if (!validationError) setNearLimitPercentage(normalizeNearLimitPercentage(value));
+                }}
+              /><span aria-hidden="true">%</span></span>
+              {nearLimitPercentageError && <small id="near-limit-percentage-error" className="budget-inline-error" role="alert">{nearLimitPercentageError}</small>}
+            </label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
+          </section>
           <section className="panel settings-panel"><div className="section-title"><ShieldCheck size={18} /><h2>Privacy & data</h2></div><ul className="privacy-list"><li><Check size={16} /> Statement files are read locally and never sent to the server.</li><li><Check size={16} /> Only statement and transaction details you review and confirm are saved.</li><li><Check size={16} /> Full credit-card numbers and CVV are never requested.</li><li><Check size={16} /> Your records are protected by database row-level security.</li></ul></section>
         </div>}
 
@@ -880,6 +928,7 @@ export function Dashboard({
           previewMode={previewMode}
           currentDate={currentDate}
           defaultCurrency={defaultCurrency}
+          nearLimitPercentage={nearLimitPercentage}
           cards={cards}
           data={budgetData}
           loading={budget.loading}

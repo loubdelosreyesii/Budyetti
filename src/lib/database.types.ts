@@ -27,9 +27,9 @@ export type Database = {
         { email?: string | null }
       >;
       user_settings: Table<
-        { user_id: string; default_currency: string; created_at: string; updated_at: string },
-        { user_id: string; default_currency?: string },
-        { default_currency?: string }
+        { user_id: string; default_currency: string; near_limit_percentage: number; created_at: string; updated_at: string },
+        { user_id: string; default_currency?: string; near_limit_percentage?: number },
+        { default_currency?: string; near_limit_percentage?: number }
       >;
       grocery_carts: Table<
         {
@@ -178,6 +178,11 @@ export type Database = {
           carry_forward_snapshot: number;
           unallocated_snapshot: number;
           starting_amount_mode: string;
+          period_start_date: string;
+          period_end_date: string;
+          frequency: string;
+          income_source_mode: string;
+          closed_at: string | null;
           notes: string;
           created_at: string;
           updated_at: string;
@@ -192,6 +197,11 @@ export type Database = {
           carry_forward_snapshot?: number;
           unallocated_snapshot?: number;
           starting_amount_mode?: string;
+          period_start_date?: string;
+          period_end_date?: string;
+          frequency?: string;
+          income_source_mode?: string;
+          closed_at?: string | null;
           notes?: string;
         },
         Partial<{
@@ -203,6 +213,11 @@ export type Database = {
           carry_forward_snapshot: number;
           unallocated_snapshot: number;
           starting_amount_mode: string;
+          period_start_date: string;
+          period_end_date: string;
+          frequency: string;
+          income_source_mode: string;
+          closed_at: string | null;
           notes: string;
         }>
       >;
@@ -518,6 +533,27 @@ export type Database = {
           p_currency: string;
           p_notes: string;
           p_starting_amount_mode: string;
+          p_allocations: Json;
+          p_card_allocations: Json;
+          p_subcategories: Json;
+          p_subcategory_allocations: Json;
+        };
+        Returns: string;
+      };
+      close_budget_period: {
+        Args: { p_plan_id: string };
+        Returns: string;
+      };
+      create_budget_period_from_setup: {
+        Args: {
+          p_month: string;
+          p_start_date: string;
+          p_end_date: string;
+          p_frequency: string;
+          p_currency: string;
+          p_notes: string;
+          p_starting_amount_mode: string;
+          p_income_entries: Json | null;
           p_allocations: Json;
           p_card_allocations: Json;
           p_subcategories: Json;

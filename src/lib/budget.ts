@@ -10,8 +10,20 @@ export type BudgetCardAllocation = Database["public"]["Tables"]["budget_card_all
 export type BudgetSubcategoryAllocation = Database["public"]["Tables"]["budget_subcategory_allocations"]["Row"];
 export type CardPayment = Database["public"]["Tables"]["card_payments"]["Row"];
 export type GroceryCart = Database["public"]["Tables"]["grocery_carts"]["Row"];
-export type BudgetStatus = "Not budgeted" | "On track" | "Near limit" | "Overspent";
+export type BudgetStatus = "Not budgeted" | "On track" | "Near limit" | "Limit reached" | "Over limit";
+export const defaultNearLimitPercentage = 20;
 export type StartingAmountMode = "carry_forward" | "reset_monthly";
+export type BudgetFrequency = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
+export type BudgetSetupIncome = {
+  id: string;
+  name: string;
+  amount: string;
+};
+export type BudgetPeriodRange = {
+  startDate: string;
+  endDate: string;
+  frequency: BudgetFrequency;
+};
 
 export const incomeFrequencies = [
   ["weekly", "Weekly"],
@@ -121,10 +133,129 @@ export function roundMoney(amount: number) {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-export function budgetStatus(allocated: number, spent: number): BudgetStatus {
-  if (allocated <= 0) return "Not budgeted";
-  if (spent > allocated) return "Overspent";
-  if (spent / allocated >= 0.8) return "Near limit";
+function dateFromIso(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function isoDate(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function lastDayOfMonth(date: Date) {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+}
+
+export function budgetPeriodDefaults(month: string): BudgetPeriodRange {
+  const startDate = dateFromIso(`${month}-01`);
+  const safeStart = startDate ?? dateFromIso(isoDate(new Date()));
+  const start = safeStart ?? new Date(Date.UTC(2026, 0, 1));
+  return {
+    startDate: isoDate(start),
+    endDate: isoDate(lastDayOfMonth(start)),
+    frequency: "monthly",
+  };
+}
+
+export function nextBudgetPeriod(
+  endDate: string,
+  frequency: BudgetFrequency = "monthly",
+): BudgetPeriodRange {
+  const previousEnd = dateFromIso(endDate);
+  if (!previousEnd) return budgetPeriodDefaults(isoDate(new Date()).slice(0, 7));
+  const start = new Date(previousEnd);
+  start.setUTCDate(start.getUTCDate() + 1);
+  const end = new Date(start);
+  if (frequency === "weekly") end.setUTCDate(end.getUTCDate() + 6);
+  else if (frequency === "biweekly") end.setUTCDate(end.getUTCDate() + 13);
+  else if (frequency === "monthly") {
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  } else if (frequency === "quarterly") {
+    end.setUTCMonth(end.getUTCMonth() + 3, 0);
+  } else {
+    end.setUTCFullYear(end.getUTCFullYear() + 1);
+    end.setUTCDate(end.getUTCDate() - 1);
+  }
+  return { startDate: isoDate(start), endDate: isoDate(end), frequency };
+}
+
+export function validateBudgetPeriod(
+  range: BudgetPeriodRange,
+  existing: Pick<BudgetPlan, "plan_month" | "period_start_date" | "period_end_date" | "closed_at" | "id">[],
+  excludePlanId = "",
+) {
+  if (!range.startDate) return "Choose a start date.";
+  if (!range.endDate) return "Choose an end date.";
+  const start = dateFromIso(range.startDate);
+  const end = dateFromIso(range.endDate);
+  if (!start || !end) return "Enter valid period dates.";
+  if (end <= start) return "End date must be after start date.";
+  const overlaps = existing.some((plan) => {
+    if (plan.id === excludePlanId || plan.closed_at) return false;
+    const existingStart = dateFromIso(plan.period_start_date ?? plan.plan_month);
+    const existingEnd = dateFromIso(
+      plan.period_end_date ??
+      isoDate(lastDayOfMonth(dateFromIso(plan.plan_month) ?? start)),
+    );
+    return existingStart !== null &&
+      existingEnd !== null &&
+      start <= existingEnd &&
+      end >= existingStart;
+  });
+  return overlaps ? "This date range overlaps an existing active budget." : "";
+}
+
+export function setupIncomeTotal(entries: BudgetSetupIncome[]) {
+  return roundMoney(entries.reduce((total, entry) => {
+    if (!entry.name.trim() || !isValidAllocationInput(entry.amount) || entry.amount === "") return total;
+    return total + nonNegativeMoney(entry.amount);
+  }, 0));
+}
+
+export function setupIncomeIsValid(entries: BudgetSetupIncome[], allowZero = true) {
+  if (entries.length === 0) return allowZero;
+  return entries.every((entry) =>
+    Boolean(entry.name.trim()) &&
+    entry.amount !== "" &&
+    isValidAllocationInput(entry.amount),
+  );
+}
+
+export function validateNearLimitPercentage(value: string) {
+  if (!value.trim()) return "Enter a Near Limit percentage.";
+  const percentage = Number(value);
+  if (Number.isFinite(percentage) && (percentage < 0 || percentage > 100)) {
+    return "Near Limit percentage must be between 0 and 100.";
+  }
+  if (!/^(?:\d+|\d*\.\d{1,2})$/.test(value)) return "Enter a percentage with up to two decimal places.";
+  if (!Number.isFinite(percentage)) {
+    return "Near Limit percentage must be between 0 and 100.";
+  }
+  return "";
+}
+
+export function normalizeNearLimitPercentage(value: unknown) {
+  if (value === null || value === undefined || value === "") return defaultNearLimitPercentage;
+  const percentage = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(percentage) && percentage >= 0 && percentage <= 100
+    ? roundMoney(percentage)
+    : defaultNearLimitPercentage;
+}
+
+export function budgetStatus(
+  allocated: number,
+  spent: number,
+  nearLimitPercentage = defaultNearLimitPercentage,
+): BudgetStatus {
+  const safeAllocated = roundMoney(allocated);
+  const safeSpent = roundMoney(spent);
+  if (safeAllocated <= 0) return "Not budgeted";
+  const remaining = roundMoney(safeAllocated - safeSpent);
+  if (remaining < 0) return "Over limit";
+  if (remaining === 0) return "Limit reached";
+  const remainingPercentage = remaining / safeAllocated * 100;
+  if (remainingPercentage <= normalizeNearLimitPercentage(nearLimitPercentage)) return "Near limit";
   return "On track";
 }
 
@@ -139,7 +270,7 @@ export function isValidAllocationInput(value: string) {
 }
 
 export function validateActualAllocationInput(value: string) {
-  if (!value.trim()) return "Enter an actual allocation.";
+  if (!value.trim()) return "Enter an actual spent amount.";
   if (!/^(?:\d+|\d*\.\d{0,2})$/.test(value) || !Number.isFinite(Number(value)) || Number(value) < 0) {
     return "Enter a valid non-negative amount.";
   }
@@ -196,6 +327,7 @@ export function categoryAmounts({
   subcategoryActualAllocations,
   additionalChildAllocations = [],
   additionalChildActualAllocations = [],
+  nearLimitPercentage = defaultNearLimitPercentage,
 }: {
   allocation: string | number;
   actualAllocation: string | number;
@@ -203,6 +335,7 @@ export function categoryAmounts({
   subcategoryActualAllocations: Record<string, string>;
   additionalChildAllocations?: (string | number)[];
   additionalChildActualAllocations?: (string | number)[];
+  nearLimitPercentage?: number;
 }) {
   const calculatedFromSubcategories =
     subcategories.length > 0 || additionalChildAllocations.length > 0;
@@ -224,7 +357,7 @@ export function categoryAmounts({
     allocation: allocated,
     actualAllocation: actual,
     remaining: categoryRemaining(allocated, actual),
-    status: budgetStatus(allocated, actual),
+    status: budgetStatus(allocated, actual, nearLimitPercentage),
     calculatedFromSubcategories,
   };
 }
@@ -371,6 +504,21 @@ export function budgetDraftHasChanges({
   );
 }
 
+export function actualSpendingDraftHasChanges(
+  draft: Record<string, string>,
+  saved: Record<string, string>,
+) {
+  const ids = new Set([...Object.keys(draft), ...Object.keys(saved)]);
+  return [...ids].some((id) => {
+    const draftValue = draft[id] ?? "";
+    const savedValue = saved[id] ?? "";
+    const draftInvalid = Boolean(validateActualAllocationInput(draftValue));
+    const savedInvalid = Boolean(validateActualAllocationInput(savedValue));
+    if (draftInvalid || savedInvalid) return draftValue !== savedValue;
+    return nonNegativeMoney(draftValue) !== nonNegativeMoney(savedValue);
+  });
+}
+
 export function calculateBudgetActuals({
   month,
   currency,
@@ -381,6 +529,7 @@ export function calculateBudgetActuals({
   cardAllocations,
   groceryCarts,
   cardPayments,
+  nearLimitPercentage = defaultNearLimitPercentage,
 }: {
   month: string;
   currency: string;
@@ -391,6 +540,7 @@ export function calculateBudgetActuals({
   cardAllocations: BudgetCardAllocation[];
   groceryCarts: GroceryCart[];
   cardPayments: CardPayment[];
+  nearLimitPercentage?: number;
 }) {
   const plan = plans.find((row) => row.plan_month.slice(0, 7) === month);
   const planCurrency = plan?.currency ?? currency;
@@ -446,7 +596,7 @@ export function calculateBudgetActuals({
       actual,
       remaining: roundMoney(Number(allocation.amount) - actual),
       utilization: allocation.amount > 0 ? actual / Number(allocation.amount) * 100 : actual > 0 ? 100 : 0,
-      status: budgetStatus(Number(allocation.amount), actual),
+      status: budgetStatus(Number(allocation.amount), actual, nearLimitPercentage),
     };
   });
   const allocatedForCards = categories.find((category) => category.category_key === "credit_cards")?.amount ?? 0;
@@ -461,7 +611,7 @@ export function calculateBudgetActuals({
       actual,
       remaining: roundMoney(Number(allocation.amount) - actual),
       utilization: allocation.amount > 0 ? actual / Number(allocation.amount) * 100 : actual > 0 ? 100 : 0,
-      status: budgetStatus(Number(allocation.amount), actual),
+      status: budgetStatus(Number(allocation.amount), actual, nearLimitPercentage),
     };
   });
   const snapshotIncomes = plan

@@ -23,6 +23,15 @@ import {
   projectedPlanIncome,
   totalMonthlyIncome,
   validateActualAllocationInput,
+  validateNearLimitPercentage,
+  actualSpendingDraftHasChanges,
+  normalizeNearLimitPercentage,
+  defaultNearLimitPercentage,
+  budgetPeriodDefaults,
+  nextBudgetPeriod,
+  setupIncomeIsValid,
+  setupIncomeTotal,
+  validateBudgetPeriod,
   type BudgetAllocation,
   type BudgetPlan,
   type CardPayment,
@@ -82,6 +91,11 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     carry_forward_snapshot: 0,
     unallocated_snapshot: 12000,
     starting_amount_mode: "carry_forward",
+    period_start_date: "2026-06-01",
+    period_end_date: "2026-06-30",
+    frequency: "monthly",
+    income_source_mode: "existing",
+    closed_at: null,
     notes: "",
     created_at: "",
     updated_at: "",
@@ -149,6 +163,11 @@ test("budget actuals include completed same-currency groceries and manual card p
     carry_forward_snapshot: 0,
     unallocated_snapshot: 5000,
     starting_amount_mode: "carry_forward",
+    period_start_date: "2026-06-01",
+    period_end_date: "2026-06-30",
+    frequency: "monthly",
+    income_source_mode: "existing",
+    closed_at: null,
     notes: "",
     created_at: "",
     updated_at: "",
@@ -238,7 +257,7 @@ test("subcategory CRUD validation and assignment calculations", () => {
   });
 
   test("actual allocation validation, category totals, and card payment periods", () => {
-    assert.equal(validateActualAllocationInput(""), "Enter an actual allocation.");
+    assert.equal(validateActualAllocationInput(""), "Enter an actual spent amount.");
     assert.equal(validateActualAllocationInput("-1"), "Enter a valid non-negative amount.");
     assert.equal(validateActualAllocationInput("12.345"), "Enter a valid non-negative amount.");
     assert.equal(validateActualAllocationInput("12.34"), "");
@@ -485,8 +504,13 @@ test("budget status and grocery preview flag thresholds and overspending", () =>
   assert.equal(budgetStatus(0, 10), "Not budgeted");
   assert.equal(budgetStatus(100, 79.99), "On track");
   assert.equal(budgetStatus(100, 80), "Near limit");
-  assert.equal(budgetStatus(100, 100), "Near limit");
-  assert.equal(budgetStatus(100, 100.01), "Overspent");
+  assert.equal(budgetStatus(100, 100), "Limit reached");
+  assert.equal(budgetStatus(100, 100.01), "Over limit");
+  assert.equal(budgetStatus(10000, 7500, 20), "On track");
+  assert.equal(budgetStatus(10000, 8000, 20), "Near limit");
+  assert.equal(budgetStatus(10000, 9500, 20), "Near limit");
+  assert.equal(budgetStatus(15750, 15750, 20), "Limit reached");
+  assert.equal(budgetStatus(10000, 10500, 20), "Over limit");
   assert.deepEqual(groceryPurchasePreview(12000, 11500, 2000), {
     current: 11500,
     after: 13500,
@@ -494,4 +518,85 @@ test("budget status and grocery preview flag thresholds and overspending", () =>
     utilization: 112.5,
     overBy: 1500,
   });
+
+  test("Near Limit percentage defaults and validation preserve exact status thresholds", () => {
+    assert.equal(defaultNearLimitPercentage, 20);
+    assert.equal(normalizeNearLimitPercentage(undefined), 20);
+    assert.equal(normalizeNearLimitPercentage(null), 20);
+    assert.equal(normalizeNearLimitPercentage(""), 20);
+    assert.equal(normalizeNearLimitPercentage(-1), 20);
+    assert.equal(normalizeNearLimitPercentage(101), 20);
+    assert.equal(normalizeNearLimitPercentage(12.34), 12.34);
+    assert.equal(validateNearLimitPercentage(""), "Enter a Near Limit percentage.");
+    assert.equal(validateNearLimitPercentage("-1"), "Near Limit percentage must be between 0 and 100.");
+    assert.equal(validateNearLimitPercentage("100.01"), "Near Limit percentage must be between 0 and 100.");
+    assert.equal(validateNearLimitPercentage("20.123"), "Enter a percentage with up to two decimal places.");
+    assert.equal(validateNearLimitPercentage("20.5"), "");
+    assert.equal(validateNearLimitPercentage("0"), "");
+    assert.equal(validateNearLimitPercentage("100"), "");
+  });
+});
+
+test("budget period defaults, next range, and overlap validation are deterministic", () => {
+  assert.deepEqual(budgetPeriodDefaults("2027-01"), {
+    startDate: "2027-01-01",
+    endDate: "2027-01-31",
+    frequency: "monthly",
+  });
+  assert.deepEqual(nextBudgetPeriod("2026-12-31", "monthly"), {
+    startDate: "2027-01-01",
+    endDate: "2027-01-31",
+    frequency: "monthly",
+  });
+  const plans = [{
+    id: "closed",
+    plan_month: "2026-12-01",
+    period_start_date: "2026-12-01",
+    period_end_date: "2026-12-31",
+    closed_at: "2026-12-12T00:00:00Z",
+  }, {
+    id: "active",
+    plan_month: "2027-01-01",
+    period_start_date: "2027-01-01",
+    period_end_date: "2027-01-31",
+    closed_at: null,
+  }];
+  assert.equal(validateBudgetPeriod({
+    startDate: "2026-12-01",
+    endDate: "2026-12-31",
+    frequency: "monthly",
+  }, plans), "");
+  assert.match(validateBudgetPeriod({
+    startDate: "2027-01-15",
+    endDate: "2027-02-14",
+    frequency: "monthly",
+  }, plans), /overlaps/);
+  assert.equal(validateBudgetPeriod({
+    startDate: "",
+    endDate: "2027-02-01",
+    frequency: "monthly",
+  }, plans), "Choose a start date.");
+  assert.equal(validateBudgetPeriod({
+    startDate: "2027-02-01",
+    endDate: "2027-02-01",
+    frequency: "monthly",
+  }, plans), "End date must be after start date.");
+});
+
+test("manual setup income validates names and exact non-negative totals", () => {
+  const entries = [
+    { id: "one", name: "Salary", amount: "45000.00" },
+    { id: "two", name: "Bonus", amount: "817.79" },
+  ];
+  assert.equal(setupIncomeTotal(entries), 45817.79);
+  assert.equal(setupIncomeIsValid(entries), true);
+  assert.equal(setupIncomeIsValid([{ id: "bad", name: "", amount: "100" }]), false);
+  assert.equal(setupIncomeIsValid([{ id: "bad", name: "Refund", amount: "-1" }]), false);
+});
+
+test("Actual Spent drafts participate in save and discard change tracking", () => {
+  assert.equal(actualSpendingDraftHasChanges({ groceries: "10000" }, { groceries: "0" }), true);
+  assert.equal(actualSpendingDraftHasChanges({ groceries: "10000.00" }, { groceries: "10000" }), false);
+  assert.equal(actualSpendingDraftHasChanges({ groceries: "" }, { groceries: "10000" }), true);
+  assert.equal(actualSpendingDraftHasChanges({ groceries: "-1" }, {}), true);
 });

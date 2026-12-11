@@ -9,6 +9,9 @@ const compatibilityMigration = readFileSync("supabase/migrations/202612080002_bu
 const deleteCompatibilityMigration = readFileSync("supabase/migrations/202612080003_budget_category_delete_compat.sql", "utf8");
 const deleteFixMigration = readFileSync("supabase/migrations/202612080004_budget_category_delete_fix.sql", "utf8");
 const removeDeleteGuardMigration = readFileSync("supabase/migrations/202612080005_remove_system_category_delete_guard.sql", "utf8");
+const periodMigration = readFileSync("supabase/migrations/202612120001_budget_period_setup.sql", "utf8");
+const nearLimitMigration = readFileSync("supabase/migrations/202612120002_budget_near_limit_setting.sql", "utf8");
+const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
 
 test("category budget exposes accessible table and expandable card controls", () => {
@@ -27,13 +30,13 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /disabled=\{processing\}/);
   assert.doesNotMatch(component, /Remove the \$\{categoryKind\} category/);
   assert.doesNotMatch(component, /window\.confirm\(`Delete all/);
-  assert.match(component, /Actual Allocation/);
+  assert.match(component, /Actual Spent/);
   assert.match(component, /Synced from Cards/);
   assert.match(component, /Credit card actuals update automatically from payments dated within the selected budget period\./);
   assert.match(component, /budyetti:budget-actuals:/);
   assert.match(component, /saveActualAllocation\(subcategory\.id\)/);
-  assert.match(component, /saveActualAllocation\(category\.id\)/);
-  assert.match(component, /!hasSubcategories && !autoTracked/);
+  assert.match(component, /updateCategoryActualSpent\(category\.id, event\.target\.value\)/);
+  assert.match(component, /canEditCategoryActual = !hasSubcategories/);
   assert.match(component, /From subcategories/);
   assert.match(component, /budget-calculated-value/);
   assert.match(component, /calculatedFromSubcategories && <span className="budget-subcategory-badge">/);
@@ -119,4 +122,87 @@ test("cards page owns payment state and keeps due breakdown within Cards UI", ()
   assert.match(component, /const visiblePayments = payments\.filter/);
   assert.match(component, /Payment applied/);
   assert.doesNotMatch(dashboard, /cardStatementBreakdown\(statement, budget\.cardPayments/);
+});
+
+test("budget closing and setup flow stays inside the budget module", () => {
+  assert.match(component, /Close &amp; start next budget/);
+  assert.match(component, /Carry forward unallocated funds/);
+  assert.match(component, /close_budget_period/);
+  assert.match(component, /Closed budget plans are read-only/);
+  assert.match(component, /<BudgetSetupWizard/);
+  assert.doesNotMatch(component, /sign-in|authentication/i);
+  assert.match(setupWizard, /const steps = \["Period", "Income", "Allocations", "Review", "Finish"\]/);
+  assert.match(setupWizard, /Use existing income/);
+  assert.match(setupWizard, /Enter income manually/);
+  assert.match(setupWizard, /Carry forward existing allocations/);
+  assert.match(setupWizard, /Start from scratch/);
+  assert.match(setupWizard, /From subcategories/);
+  assert.match(setupWizard, /create_budget_period_from_setup/);
+  assert.match(setupWizard, /aria-current=\{index === step \? "step"/);
+  assert.match(setupWizard, /event\.key === "Escape"/);
+  assert.match(setupWizard, /Create budget/);
+  assert.match(setupWizard, /Your budget has been created and is now available in Budget Management/);
+});
+
+test("budget period persistence archives instead of overwriting plans", () => {
+  assert.match(periodMigration, /add column closed_at timestamptz/);
+  assert.match(periodMigration, /period_start_date/);
+  assert.match(periodMigration, /income_source_mode/);
+  assert.match(periodMigration, /Closed budget periods are read-only/);
+  assert.match(periodMigration, /This budget period is already closed/);
+  assert.match(periodMigration, /This period overlaps an existing active budget/);
+  assert.match(periodMigration, /A budget already exists for this month/);
+  assert.match(periodMigration, /and plan\.closed_at is null/);
+  assert.match(periodMigration, /public\.save_budget_plan/);
+});
+
+test("budget setup has responsive full-screen mobile behavior and focusable controls", () => {
+  assert.match(styles, /budget-setup-modal/);
+  assert.match(styles, /grid-template-columns: repeat\(5,minmax\(0,1fr\)\)/);
+  assert.match(styles, /@media \(max-width: 700px\)/);
+  assert.match(styles, /\.budget-setup-modal \{ width: 100%; max-height: 100vh; border-radius: 0; \}/);
+  assert.match(styles, /\.budget-setup-actions \{ position: sticky; bottom: 0;/);
+  assert.match(setupWizard, /aria-label="Budget setup progress"/);
+  assert.match(setupWizard, /aria-live="polite"/);
+  assert.match(setupWizard, /aria-label=\{`Allocation for/);
+});
+
+test("Category Budget uses Actual Spent and configured remaining-percent statuses", () => {
+  assert.match(component, /<th scope="col" className="budget-money-cell">Actual Spent<\/th>/);
+  assert.match(component, /data-label="Actual Spent"/);
+  assert.match(component, /Actual spent for/);
+  assert.match(component, /nearLimitPercentage/);
+  assert.match(component, /categoryActualAllocation\(\s*allocationRows\.map/);
+  assert.doesNotMatch(component, /Actual Allocation/);
+  assert.match(nearLimitMigration, /near_limit_percentage numeric\(5, 2\) not null default 20/);
+  assert.match(nearLimitMigration, /between 0 and 100/);
+  assert.match(component, /className="budget-actual-control"/);
+  assert.match(component, /Use allocation/);
+  assert.match(component, /Set actual spent equal to allocation for \$\{category\.name\}/);
+  assert.match(component, /setActualFromAllocation\(category\.id, amount\)/);
+  assert.match(component, /Actual spent updated to allocation/);
+  assert.doesNotMatch(component, /Actual Spent.*!hasSubcategories && !autoTracked/);
+  assert.match(component, /hasInvalidActualSpending/);
+  assert.match(component, /actualSpendingDraftHasChanges/);
+  assert.match(styles, /budget-use-allocation/);
+});
+
+test("settings persists and immediately applies Near Limit percentage", () => {
+  assert.match(dashboard, /Near Limit percentage/);
+  assert.match(dashboard, /Show Near Limit when the remaining budget is at or below this percentage of the allocation\./);
+  assert.match(dashboard, /select\("default_currency,near_limit_percentage"\)/);
+  assert.match(dashboard, /near_limit_percentage: normalizeNearLimitPercentage\(nearLimitPercentageInput\)/);
+  assert.match(dashboard, /if \(!validationError\) setNearLimitPercentage/);
+  assert.match(dashboard, /nearLimitPercentage=\{nearLimitPercentage\}/);
+  assert.match(styles, /settings-percentage-input/);
+});
+
+test("Income vs Budget uses the same authoritative category actual-spending rollup", () => {
+  assert.match(component, /actualSpendingTotal = categoryActualAllocation/);
+  assert.match(component, /modalActualSpendingTotal = categoryActualAllocation/);
+  assert.match(component, /\["Actual spending", actualSpendingTotal/);
+  assert.match(component, /actual: modalCategoryRow\?\.actual \?\? modalActualSpendingTotal/);
+  assert.match(component, /modalDisplayIncome - modalActualSpendingTotal/);
+  assert.match(component, /value=\{money\(actualSpendingTotal/);
+  assert.match(component, /aria-label=\{comparisonRows\.map/);
 });
