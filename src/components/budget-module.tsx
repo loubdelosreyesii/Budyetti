@@ -54,7 +54,16 @@ import {
   monthlyIncomeTotals,
   projectedPlanIncome,
   roundMoney,
+  allocationSplitFor,
+  allocationSplitFromSaved,
+  normalizeCustomAllocationSplit,
+  normalizePaydayCutoffs,
+  cutoffIncomeTotals,
+  cutoffAllocationTotals,
   validateActualAllocationInput,
+  type AllocationSplit,
+  type AllocationSplitMode,
+  type CutoffView,
   type StartingAmountMode,
   type BudgetCategory,
   type BudgetPeriodRange,
@@ -245,6 +254,11 @@ export function BudgetModule({
   const [subcategoryDraftState, setSubcategoryDraftState] = useState<{ month: string; values: SubcategoryDraft[] }>({ month: "", values: [] });
   const [planNotesState, setPlanNotesState] = useState({ month: "", value: "" });
   const [planModeDraftState, setPlanModeDraftState] = useState<{ month: string; value: StartingAmountMode }>({ month: "", value: "carry_forward" });
+  const [splitDraftState, setSplitDraftState] = useState<{ month: string; values: Record<string, AllocationSplit> }>({ month: "", values: {} });
+  const [paydayDraftState, setPaydayDraftState] = useState<{ month: string; values: ReturnType<typeof normalizePaydayCutoffs> }>({ month: "", values: [] });
+  const [cutoffView, setCutoffView] = useState<CutoffView>("all");
+  const [splitEditor, setSplitEditor] = useState<{ id: string; label: string; total: number; cutoff1Amount?: string } | null>(null);
+  const [showPaydayManager, setShowPaydayManager] = useState(false);
   const [incomeDraft, setIncomeDraft] = useState<IncomeDraft>(createIncomeDraft());
   const [categoryDraft, setCategoryDraft] = useState<CategoryDraft>(createCategoryDraft());
   const [showIncomeForm, setShowIncomeForm] = useState(false);
@@ -349,6 +363,25 @@ export function BudgetModule({
     name: subcategory.name,
     allocation: savedSubcategoryAllocationDraft[subcategory.id] ?? "0",
   }));
+  const savedSplitDraft: Record<string, AllocationSplit> = {
+    ...Object.fromEntries(selectedPlanAllocations.map((row) => [
+      `category:${row.category_id}`,
+      allocationSplitFromSaved(row.amount, row.split_mode, row.cutoff_1_amount, row.cutoff_2_amount),
+    ])),
+    ...Object.fromEntries(selectedCardAllocations
+      .filter((row) => row.card_id)
+      .map((row) => [
+        `card:${row.card_id}`,
+        allocationSplitFromSaved(row.amount, row.split_mode, row.cutoff_1_amount, row.cutoff_2_amount),
+      ])),
+    ...Object.fromEntries(selectedSubcategoryAllocations
+      .filter((row) => row.subcategory_id)
+      .map((row) => [
+        `subcategory:${row.subcategory_id}`,
+        allocationSplitFromSaved(row.amount, row.split_mode, row.cutoff_1_amount, row.cutoff_2_amount),
+      ])),
+  };
+  const savedPaydayCutoffs = normalizePaydayCutoffs(selectedPlan?.payday_cutoffs);
   const allocationDraft = allocationDraftState.month === selectedMonth
     ? allocationDraftState.values
     : savedAllocationDraft;
@@ -361,6 +394,12 @@ export function BudgetModule({
   const subcategoryAllocationDraft = Object.fromEntries(
     subcategoryDrafts.map((subcategory) => [subcategory.id, subcategory.allocation]),
   );
+  const splitDraft = splitDraftState.month === selectedMonth
+    ? splitDraftState.values
+    : savedSplitDraft;
+  const paydayCutoffs = paydayDraftState.month === selectedMonth
+    ? paydayDraftState.values
+    : savedPaydayCutoffs;
   const savedPlanNotes = selectedPlan?.notes ?? "";
   const planNotes = planNotesState.month === selectedMonth ? planNotesState.value : savedPlanNotes;
   const draftIncomeSource = {
@@ -414,12 +453,103 @@ export function BudgetModule({
       }).allocation),
     ];
   }));
+  const normalizedSplit = (id: string, total: string | number): AllocationSplit => {
+    const saved = splitDraft[id] ?? allocationSplitFor(total);
+    return saved.splitMode === "CUSTOM"
+      ? normalizeCustomAllocationSplit(total, saved.cutoff1Amount)
+      : allocationSplitFor(total, saved.splitMode);
+  };
+  const effectiveSplitDraft: Record<string, AllocationSplit> = { ...splitDraft };
+  for (const subcategory of subcategoryDrafts) {
+    const id = `subcategory:${subcategory.id}`;
+    effectiveSplitDraft[id] = normalizedSplit(id, subcategory.allocation);
+  }
+  for (const card of activeCards) {
+    const id = `card:${card.id}`;
+    effectiveSplitDraft[id] = normalizedSplit(id, cardAllocationDraft[card.id] ?? "0");
+  }
+  for (const category of data.categories) {
+    const id = `category:${category.id}`;
+    const children = [
+      ...subcategoryDrafts.filter((subcategory) => subcategory.categoryId === category.id)
+        .map((subcategory) => effectiveSplitDraft[`subcategory:${subcategory.id}`]),
+      ...(category.system_key === "credit_cards"
+        ? activeCards.map((card) => effectiveSplitDraft[`card:${card.id}`])
+        : []),
+    ];
+    if (children.length) {
+      const totals = cutoffAllocationTotals(Object.fromEntries(children.map((split, index) => [String(index), split])));
+      effectiveSplitDraft[id] = {
+        splitMode: "CUSTOM",
+        cutoff1Amount: totals.cutoff1.toFixed(2),
+        cutoff2Amount: totals.cutoff2.toFixed(2),
+      };
+    } else {
+      effectiveSplitDraft[id] = normalizedSplit(id, effectiveAllocationDraft[category.id] ?? "0");
+    }
+  }
+  const cutoffTotals = cutoffAllocationTotals(
+    effectiveSplitDraft,
+    data.categories.map((category) => `category:${category.id}`),
+  );
+  const currencyIncomeSources = data.incomeSources.filter((source) =>
+    source.active && source.currency === planCurrency,
+  );
+  const cutoffIncomes = cutoffIncomeTotals(
+    isHistorical ? actuals.income : currentIncome,
+    currencyIncomeSources,
+    paydayCutoffs,
+  );
   const allocationTotal = categoryAllocationTotal(effectiveAllocationDraft);
   const cardAllocationTotal = categoryAllocationTotal(cardAllocationDraft);
   const creditCardCategory = data.categories.find((category) => category.system_key === "credit_cards");
   const creditCardAllocation = creditCardCategory ? Number(effectiveAllocationDraft[creditCardCategory.id]) || 0 : 0;
   const savedStartingAmountMode: StartingAmountMode =
     selectedPlan?.starting_amount_mode === "reset_monthly" ? "reset_monthly" : "carry_forward";
+  const savedEffectiveSplitDraft: Record<string, AllocationSplit> = { ...savedSplitDraft };
+  for (const subcategory of subcategoryDrafts) {
+    const id = `subcategory:${subcategory.id}`;
+    const split = savedSplitDraft[id] ?? allocationSplitFor(subcategory.allocation);
+    savedEffectiveSplitDraft[id] = split.splitMode === "CUSTOM"
+      ? normalizeCustomAllocationSplit(subcategory.allocation, split.cutoff1Amount)
+      : allocationSplitFor(subcategory.allocation, split.splitMode);
+  }
+  for (const card of activeCards) {
+    const id = `card:${card.id}`;
+    const amount = cardAllocationDraft[card.id] ?? "0";
+    const split = savedSplitDraft[id] ?? allocationSplitFor(amount);
+    savedEffectiveSplitDraft[id] = split.splitMode === "CUSTOM"
+      ? normalizeCustomAllocationSplit(amount, split.cutoff1Amount)
+      : allocationSplitFor(amount, split.splitMode);
+  }
+  for (const category of data.categories) {
+    const id = `category:${category.id}`;
+    const childSplits = [
+      ...subcategoryDrafts.filter((subcategory) => subcategory.categoryId === category.id)
+        .map((subcategory) => savedEffectiveSplitDraft[`subcategory:${subcategory.id}`]),
+      ...(category.system_key === "credit_cards"
+        ? activeCards.map((card) => savedEffectiveSplitDraft[`card:${card.id}`])
+        : []),
+    ];
+    if (childSplits.length) {
+      const totals = cutoffAllocationTotals(Object.fromEntries(childSplits.map((split, index) => [String(index), split])));
+      savedEffectiveSplitDraft[id] = {
+        splitMode: "CUSTOM",
+        cutoff1Amount: totals.cutoff1.toFixed(2),
+        cutoff2Amount: totals.cutoff2.toFixed(2),
+      };
+    } else {
+      const amount = effectiveAllocationDraft[category.id] ?? "0";
+      const split = savedSplitDraft[id] ?? allocationSplitFor(amount);
+      savedEffectiveSplitDraft[id] = split.splitMode === "CUSTOM"
+        ? normalizeCustomAllocationSplit(amount, split.cutoff1Amount)
+        : allocationSplitFor(amount, split.splitMode);
+    }
+  }
+  const hasUnsavedSplitChanges =
+    JSON.stringify(Object.entries(effectiveSplitDraft).sort(([left], [right]) => left.localeCompare(right))) !==
+    JSON.stringify(Object.entries(savedEffectiveSplitDraft).sort(([left], [right]) => left.localeCompare(right))) ||
+    JSON.stringify(paydayCutoffs) !== JSON.stringify(savedPaydayCutoffs);
   const hasUnsavedPlanChanges = budgetDraftHasChanges({
     allocations: allocationDraft,
     savedAllocations: savedAllocationDraft,
@@ -433,7 +563,7 @@ export function BudgetModule({
     savedSubcategoryAllocations: savedSubcategoryAllocationDraft,
     subcategories: subcategoryDrafts,
     savedSubcategories: savedSubcategoryDrafts,
-  });
+  }) || hasUnsavedSplitChanges;
   const hasUnsavedActualChanges = actualSpendingDraftHasChanges(
     actualAllocationDraft,
     savedActualAllocationState.month === selectedMonth ? savedActualAllocationState.values : {},
@@ -685,6 +815,55 @@ export function BudgetModule({
     setDeleteCategoryTarget(customCategories);
   }
 
+  function setAllocationSplit(id: string, total: number, mode: AllocationSplitMode) {
+    setSplitDraftState({
+      month: selectedMonth,
+      values: {
+        ...splitDraft,
+        [id]: allocationSplitFor(total, mode),
+      },
+    });
+  }
+
+  function setCustomAllocationSplit(id: string, total: number, cutoff1Amount: string) {
+    setSplitDraftState({
+      month: selectedMonth,
+      values: {
+        ...splitDraft,
+        [id]: normalizeCustomAllocationSplit(total, cutoff1Amount),
+      },
+    });
+  }
+
+  function splitRowsForSave() {
+    return [
+      ...data.categories.map((category) => ({
+        kind: "category",
+        item_id: category.id,
+        ...effectiveSplitDraft[`category:${category.id}`],
+      })),
+      ...activeCards
+        .filter((card) => (Number(cardAllocationDraft[card.id]) || 0) > 0)
+        .map((card) => ({
+          kind: "card",
+          item_id: card.id,
+          ...effectiveSplitDraft[`card:${card.id}`],
+        })),
+      ...subcategoryDrafts
+        .filter((subcategory) => (Number(subcategory.allocation) || 0) > 0)
+        .map((subcategory) => ({
+          kind: "subcategory",
+          item_id: subcategory.id,
+          ...effectiveSplitDraft[`subcategory:${subcategory.id}`],
+        })),
+    ].map((row) => ({
+      ...row,
+      split_mode: row.splitMode,
+      cutoff_1_amount: Number(row.cutoff1Amount),
+      cutoff_2_amount: Number(row.cutoff2Amount),
+    }));
+  }
+
   async function savePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (planSaveInFlight.current) return;
@@ -744,6 +923,15 @@ export function BudgetModule({
       if (saveError) {
         setError(saveError.message);
       } else {
+        const { error: cutoffError } = await supabase.rpc("save_budget_cutoff_plan", {
+          p_month: `${selectedMonth}-01`,
+          p_cutoffs: normalizePaydayCutoffs(paydayCutoffs),
+          p_splits: splitRowsForSave(),
+        });
+        if (cutoffError) {
+          setError(cutoffError.message);
+          return;
+        }
         let actualStorageFailed = false;
         try {
           window.localStorage.setItem(
@@ -763,6 +951,8 @@ export function BudgetModule({
         setEditingSubcategoryId(null);
         setPlanNotesState({ month: "", value: "" });
         setPlanModeDraftState({ month: "", value: "carry_forward" });
+        setSplitDraftState({ month: "", values: {} });
+        setPaydayDraftState({ month: "", values: [] });
         if (!actualStorageFailed) showMessage(`${monthName(selectedMonth)} budget plan saved.`);
       }
     } catch {
@@ -782,6 +972,8 @@ export function BudgetModule({
     setNewSubcategoryDraft({ name: "", allocation: "" });
     setPlanNotesState({ month: "", value: "" });
     setPlanModeDraftState({ month: "", value: "carry_forward" });
+    setSplitDraftState({ month: "", values: {} });
+    setPaydayDraftState({ month: "", values: [] });
     setActualAllocationState({
       month: selectedMonth,
       values: savedActualAllocationState.month === selectedMonth ? savedActualAllocationState.values : {},
@@ -1095,6 +1287,44 @@ export function BudgetModule({
       {isHistorical && selectedPlan && <div className="budget-info" role="status">{monthName(selectedMonth)} is {isClosed ? "closed" : "a saved historical plan"}. Its income and allocations cannot be changed.</div>}
 
       {budgetTab === "plan" && <>
+      <div className="budget-cutoff-toolbar">
+        <span className="budget-cutoff-enabled"><Check size={12} /> Cutoff Split Enabled</span>
+        <div role="group" aria-label="Budget cutoff filter">
+          <button type="button" className={cutoffView === "all" ? "active" : ""} onClick={() => setCutoffView("all")}>All Month</button>
+          <button type="button" className={cutoffView === "cutoff_1" ? "active" : ""} onClick={() => setCutoffView("cutoff_1")}>1st Cutoff Only</button>
+          <button type="button" className={cutoffView === "cutoff_2" ? "active" : ""} onClick={() => setCutoffView("cutoff_2")}>2nd Cutoff Only</button>
+        </div>
+        <button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button>
+      </div>
+      <section className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
+        <CutoffOverviewCard
+          title="All Month"
+          subtitle="Full-month cash flow"
+          view="all"
+          activeView={cutoffView}
+          currency={actuals.currency}
+          income={displayIncome}
+          allocated={allocationTotal}
+        />
+        <CutoffOverviewCard
+          title={paydayCutoffs[0].label}
+          subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[0].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
+          view="cutoff_1"
+          activeView={cutoffView}
+          currency={actuals.currency}
+          income={cutoffIncomes.cutoff1}
+          allocated={cutoffTotals.cutoff1}
+        />
+        <CutoffOverviewCard
+          title={paydayCutoffs[1].label}
+          subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[1].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
+          view="cutoff_2"
+          activeView={cutoffView}
+          currency={actuals.currency}
+          income={cutoffIncomes.cutoff2}
+          allocated={cutoffTotals.cutoff2}
+        />
+      </section>
       <section className="budget-summary-grid" aria-label="Monthly budget summary">
         <BudgetMetric
           theme="income"
@@ -1185,14 +1415,15 @@ export function BudgetModule({
               <small>{startingAmountMode === "carry_forward" ? "The previous plan's unallocated balance is added to this month's recurring income." : "Each enabled source's starting amount is added again; no prior balance is carried forward."}</small>
             </label>
             <div className="budget-category-table-wrap">
-              <table className="budget-category-table">
+              <table className={`budget-category-table cutoff-view-${cutoffView}`}>
                 <caption className="sr-only">Editable category allocations for {monthName(selectedMonth)}</caption>
-                <thead><tr><th scope="col">Category / Subcategory</th><th scope="col" className="budget-money-cell">Allocation</th><th scope="col" className="budget-money-cell">Actual Spent</th><th scope="col" className="budget-money-cell">Remaining</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                <thead><tr><th scope="col">Category / Subcategory</th><th scope="col" className="budget-money-cell">Total Allocated</th><th scope="col" className="budget-money-cell cutoff-1-column">1st Cutoff Split</th><th scope="col" className="budget-money-cell cutoff-2-column">2nd Cutoff Split</th><th scope="col">Split Mode</th><th scope="col" className="budget-money-cell">Used / Actual</th><th scope="col" className="budget-money-cell">Remaining</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
                   {allocationRows.map(({ category, amount, actual, remaining, status, calculatedFromSubcategories, autoTracked, loanSynced }) => {
                     const categoryHasCardChildren = category.system_key === "credit_cards";
                     const hasSubcategories = calculatedFromSubcategories || categoryHasCardChildren;
                     const canEditCategoryActual = !hasSubcategories && !loanSynced;
+                    const categorySplit = effectiveSplitDraft[`category:${category.id}`] ?? allocationSplitFor(amount);
                     return (
                     <Fragment key={category.id}>
                       <tr>
@@ -1221,6 +1452,19 @@ export function BudgetModule({
                                 }
                               }} /></>}
                         </td>
+                        <td data-label="1st Cutoff Split" className="budget-money-cell cutoff-1-column"><button type="button" className="budget-split-amount" disabled={planLocked || hasSubcategories} onClick={() => setSplitEditor({ id: `category:${category.id}`, label: category.name, total: amount })}>{money(Number(categorySplit.cutoff1Amount), actuals.currency)}</button></td>
+                        <td data-label="2nd Cutoff Split" className="budget-money-cell cutoff-2-column"><button type="button" className="budget-split-amount" disabled={planLocked || hasSubcategories} onClick={() => setSplitEditor({ id: `category:${category.id}`, label: category.name, total: amount })}>{money(Number(categorySplit.cutoff2Amount), actuals.currency)}</button></td>
+                        <td data-label="Split Mode">{hasSubcategories ? <span className="budget-calculated-value">From items</span> : <select
+                          className="budget-split-select"
+                          aria-label={`Split mode for ${category.name}`}
+                          disabled={planLocked}
+                          value={categorySplit.splitMode}
+                          onChange={(event) => {
+                            const mode = event.target.value as AllocationSplitMode;
+                            if (mode === "CUSTOM") setSplitEditor({ id: `category:${category.id}`, label: category.name, total: amount });
+                            else setAllocationSplit(`category:${category.id}`, amount, mode);
+                          }}
+                        ><option value="FULL_1ST">100% 1st</option><option value="FULL_2ND">100% 2nd</option><option value="SPLIT_50_50">50 / 50</option><option value="CUSTOM">Custom</option></select>}</td>
                         <td data-label="Actual Spent" className="budget-money-cell">{canEditCategoryActual
                           ? <div className="budget-actual-control">
                               <div>
@@ -1269,7 +1513,7 @@ export function BudgetModule({
                           const assignment = subcategoryAssignment(amount, childAmounts);
                           const invalid = assignment.leftToAssign < 0;
                           return <tr id={`category-allocations-${category.id}`} className={`budget-subcategory-summary${invalid ? " invalid" : ""}`}>
-                            <td colSpan={6}>{calculatedFromSubcategories
+                            <td colSpan={9}>{calculatedFromSubcategories
                               ? <div className="budget-subcategory-rollup-copy"><strong>{category.name} subcategories</strong><span>Edit subcategory amounts to update the {category.name} totals.</span></div>
                               : <><div><strong>{category.name} subcategories</strong><span>Assigned {money(assignment.assignedAmount, actuals.currency)} of {money(assignment.parentAllocation, actuals.currency)}</span><span className={invalid ? "budget-over-limit" : ""}>{money(Math.max(0, assignment.leftToAssign), actuals.currency)} left to assign</span></div>{invalid && <p role="alert">Subcategories total {money(assignment.assignedAmount, actuals.currency)}, which exceeds the {category.name} allocation by {money(-assignment.leftToAssign, actuals.currency)}.</p>}</>}<button id={`add-subcategory-${category.id}`} className="text-button" type="button" disabled={planLocked || creatingSubcategoryFor !== null} onClick={() => { setCreatingSubcategoryFor(category.id); setNewSubcategoryDraft({ name: "", allocation: "" }); setError(""); }}><Plus size={13} /> Add subcategory</button></td>
                           </tr>;
@@ -1277,12 +1521,14 @@ export function BudgetModule({
                         {category.system_key === "credit_cards" && activeCards.map((card) => {
                           const cardAllocation = Number(cardAllocationDraft[card.id]) || 0;
                           const cardActual = cardActualAllocation(card.id, selectedMonth, actuals.currency, data.cardPayments);
-                          return <tr className="budget-subcategory-row" key={`card-${card.id}`}><td data-label="Category / Subcategory"><span className="budget-subcategory-name">{card.name}<small>Credit card</small></span></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`${card.name} sub-allocation`} type="number" min="0" step="0.01" inputMode="decimal" disabled={planLocked} value={cardAllocationDraft[card.id] ?? ""} placeholder="0.00" onChange={(event) => { const value = event.target.value; if (isValidAllocationInput(value)) setCardAllocationDraftState({ month: selectedMonth, values: { ...cardAllocationDraft, [card.id]: value } }); }} /></td><td data-label="Actual Spent" className="budget-money-cell budget-synced-actual"><span>{money(cardActual, actuals.currency)}</span><small><Check size={11} /> Synced from Cards</small></td><td data-label="Remaining" className={`budget-money-cell${cardActual > cardAllocation ? " budget-over-limit" : ""}`}>{money(cardAllocation - cardActual, actuals.currency)}</td><td data-label="Status">—</td><td data-label="Actions" /></tr>;
+                          const cardSplit = effectiveSplitDraft[`card:${card.id}`] ?? allocationSplitFor(cardAllocation);
+                          return <tr className="budget-subcategory-row" key={`card-${card.id}`}><td data-label="Category / Subcategory"><span className="budget-subcategory-name">{card.name}<small>Credit card</small></span></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`${card.name} sub-allocation`} type="number" min="0" step="0.01" inputMode="decimal" disabled={planLocked} value={cardAllocationDraft[card.id] ?? ""} placeholder="0.00" onChange={(event) => { const value = event.target.value; if (isValidAllocationInput(value)) setCardAllocationDraftState({ month: selectedMonth, values: { ...cardAllocationDraft, [card.id]: value } }); }} /></td><td data-label="1st Cutoff Split" className="budget-money-cell cutoff-1-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `card:${card.id}`, label: card.name, total: cardAllocation })}>{money(Number(cardSplit.cutoff1Amount), actuals.currency)}</button></td><td data-label="2nd Cutoff Split" className="budget-money-cell cutoff-2-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `card:${card.id}`, label: card.name, total: cardAllocation })}>{money(Number(cardSplit.cutoff2Amount), actuals.currency)}</button></td><td data-label="Split Mode"><select className="budget-split-select" aria-label={`Split mode for ${card.name}`} disabled={planLocked} value={cardSplit.splitMode} onChange={(event) => { const mode = event.target.value as AllocationSplitMode; if (mode === "CUSTOM") setSplitEditor({ id: `card:${card.id}`, label: card.name, total: cardAllocation }); else setAllocationSplit(`card:${card.id}`, cardAllocation, mode); }}><option value="FULL_1ST">100% 1st</option><option value="FULL_2ND">100% 2nd</option><option value="SPLIT_50_50">50 / 50</option><option value="CUSTOM">Custom</option></select></td><td data-label="Actual Spent" className="budget-money-cell budget-synced-actual"><span>{money(cardActual, actuals.currency)}</span><small><Check size={11} /> Synced from Cards</small></td><td data-label="Remaining" className={`budget-money-cell${cardActual > cardAllocation ? " budget-over-limit" : ""}`}>{money(cardAllocation - cardActual, actuals.currency)}</td><td data-label="Status">—</td><td data-label="Actions" /></tr>;
                         })}
                         {subcategoryDrafts.filter((subcategory) => subcategory.categoryId === category.id).map((subcategory) => {
                           const isEditing = editingSubcategoryId === subcategory.id;
                           const editError = validateSubcategoryDraft({ name: editingSubcategoryDraft.name, allocation: editingSubcategoryDraft.allocation, rows: subcategoryDrafts, categoryId: category.id, excludeId: subcategory.id });
                           const editInvalid = Boolean(editError);
+                          const subcategorySplit = effectiveSplitDraft[`subcategory:${subcategory.id}`] ?? allocationSplitFor(subcategory.allocation);
                           return <tr className={`budget-subcategory-row${isEditing ? " editing" : ""}`} key={subcategory.id}>
                             <td data-label="Category / Subcategory">{isEditing ? <label className="budget-subcategory-name-input"><span className="sr-only">Subcategory name</span><input aria-label={`Edit ${subcategory.name} name`} maxLength={80} value={editingSubcategoryDraft.name} onChange={(event) => setEditingSubcategoryDraft({ ...editingSubcategoryDraft, name: event.target.value })} /></label> : <span className="budget-subcategory-name">{subcategory.name}</span>}</td>
                             <td data-label="Allocation" className="budget-money-cell"><input aria-label={`Edit ${subcategory.name} allocation`} type="number" min="0" step="0.01" inputMode="decimal" disabled={planLocked} value={subcategory.allocation} onChange={(event) => {
@@ -1295,6 +1541,9 @@ export function BudgetModule({
                                 if (isEditing) setEditingSubcategoryDraft((draft) => ({ ...draft, allocation: value }));
                               }
                             }} /></td>
+                            <td data-label="1st Cutoff Split" className="budget-money-cell cutoff-1-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 })}>{money(Number(subcategorySplit.cutoff1Amount), actuals.currency)}</button></td>
+                            <td data-label="2nd Cutoff Split" className="budget-money-cell cutoff-2-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 })}>{money(Number(subcategorySplit.cutoff2Amount), actuals.currency)}</button></td>
+                            <td data-label="Split Mode"><select className="budget-split-select" aria-label={`Split mode for ${subcategory.name}`} disabled={planLocked} value={subcategorySplit.splitMode} onChange={(event) => { const mode = event.target.value as AllocationSplitMode; if (mode === "CUSTOM") setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 }); else setAllocationSplit(`subcategory:${subcategory.id}`, Number(subcategory.allocation) || 0, mode); }}><option value="FULL_1ST">100% 1st</option><option value="FULL_2ND">100% 2nd</option><option value="SPLIT_50_50">50 / 50</option><option value="CUSTOM">Custom</option></select></td>
                             <td data-label="Actual Spent" className="budget-money-cell"><div className="budget-actual-control">
                               <div>
                                 <input
@@ -1326,7 +1575,7 @@ export function BudgetModule({
                         {creatingSubcategoryFor === category.id && (() => {
                           const createError = validateSubcategoryDraft({ name: newSubcategoryDraft.name, allocation: newSubcategoryDraft.allocation, rows: subcategoryDrafts, categoryId: category.id });
                           const invalid = Boolean(createError);
-                          return <tr className="budget-subcategory-row editing"><td data-label="Category / Subcategory"><label className="budget-subcategory-name-input"><span className="sr-only">New subcategory name</span><input autoFocus aria-label={`New subcategory name for ${category.name}`} maxLength={80} value={newSubcategoryDraft.name} onChange={(event) => setNewSubcategoryDraft({ ...newSubcategoryDraft, name: event.target.value })} placeholder="Subcategory name" /></label></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`New subcategory allocation for ${category.name}`} type="number" min="0" step="0.01" inputMode="decimal" value={newSubcategoryDraft.allocation} onChange={(event) => { if (isValidAllocationInput(event.target.value)) setNewSubcategoryDraft({ ...newSubcategoryDraft, allocation: event.target.value }); }} placeholder="0.00" /></td><td data-label="Actual Spent" className="budget-money-cell">—</td><td data-label="Remaining" className="budget-money-cell">—</td><td data-label="Status">—</td><td data-label="Actions" className="budget-category-actions"><button className="text-button" type="button" onClick={() => { setCreatingSubcategoryFor(null); setNewSubcategoryDraft({ name: "", allocation: "" }); }}>Cancel</button><button className="button primary small" type="button" disabled={invalid || addingSubcategory} onClick={() => addSubcategoryToDraft(category)}>Add Subcategory</button>{invalid && newSubcategoryDraft.name && <small className="budget-inline-error" role="alert">{createError}</small>}</td></tr>;
+                          return <tr className="budget-subcategory-row editing"><td data-label="Category / Subcategory"><label className="budget-subcategory-name-input"><span className="sr-only">New subcategory name</span><input autoFocus aria-label={`New subcategory name for ${category.name}`} maxLength={80} value={newSubcategoryDraft.name} onChange={(event) => setNewSubcategoryDraft({ ...newSubcategoryDraft, name: event.target.value })} placeholder="Subcategory name" /></label></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`New subcategory allocation for ${category.name}`} type="number" min="0" step="0.01" inputMode="decimal" value={newSubcategoryDraft.allocation} onChange={(event) => { if (isValidAllocationInput(event.target.value)) setNewSubcategoryDraft({ ...newSubcategoryDraft, allocation: event.target.value }); }} placeholder="0.00" /></td><td data-label="1st Cutoff Split">100% on save</td><td data-label="2nd Cutoff Split">₱0.00</td><td data-label="Split Mode">1st</td><td data-label="Actual Spent" className="budget-money-cell">—</td><td data-label="Remaining" className="budget-money-cell">—</td><td data-label="Status">—</td><td data-label="Actions" className="budget-category-actions"><button className="text-button" type="button" onClick={() => { setCreatingSubcategoryFor(null); setNewSubcategoryDraft({ name: "", allocation: "" }); }}>Cancel</button><button className="button primary small" type="button" disabled={invalid || addingSubcategory} onClick={() => addSubcategoryToDraft(category)}>Add Subcategory</button>{invalid && newSubcategoryDraft.name && <small className="budget-inline-error" role="alert">{createError}</small>}</td></tr>;
                         })()}
                       </Fragment>}
                     </Fragment>
@@ -1342,6 +1591,7 @@ export function BudgetModule({
             {hasInvalidSubcategoryAllocations && <p id="subcategory-allocation-error" className="budget-validation-error" role="alert">Subcategory allocations exceed their parent category budget.</p>}
             <div className="budget-save-bar">
               <span className={hasUnsavedChanges ? "budget-unsaved" : "budget-saved"} role="status"><i aria-hidden="true" />{hasUnsavedChanges ? "Unsaved Changes" : "All changes saved"}</span>
+              <span className="budget-cutoff-save-summary">Total Allocated: <strong>{money(cutoffView === "cutoff_1" ? cutoffTotals.cutoff1 : cutoffView === "cutoff_2" ? cutoffTotals.cutoff2 : allocationTotal, actuals.currency)}</strong> ({cutoffView === "cutoff_1" ? paydayCutoffs[0].label : cutoffView === "cutoff_2" ? paydayCutoffs[1].label : "All Month"})</span>
               <div><button type="button" className="button secondary" disabled={planLocked || saving || !hasUnsavedChanges} onClick={discardPlanChanges}>Discard Changes</button>              <button type="submit" className="button primary" disabled={planLocked || saving || loading || !hasUnsavedChanges || allocationTotal > displayIncome || cardAllocationTotal > creditCardAllocation || hasInvalidSubcategoryAllocations || hasInvalidActualSpending}>{saving ? "Saving…" : "Save Monthly Plan"}</button></div>
             </div>
           </form>
@@ -1384,6 +1634,44 @@ export function BudgetModule({
         comparisonRows={comparisonRows}
         onClose={closeExpandedChart}
       />}
+
+      {splitEditor && (() => {
+        const currentSplit = effectiveSplitDraft[splitEditor.id] ?? allocationSplitFor(splitEditor.total);
+        const cutoff1Amount = splitEditor.cutoff1Amount ?? currentSplit.cutoff1Amount;
+        const draftSplit = normalizeCustomAllocationSplit(splitEditor.total, cutoff1Amount);
+        const firstPercent = splitEditor.total > 0 ? Number(draftSplit.cutoff1Amount) / splitEditor.total * 100 : 0;
+        const secondPercent = splitEditor.total > 0 ? Number(draftSplit.cutoff2Amount) / splitEditor.total * 100 : 0;
+        return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSplitEditor(null); }}><section className="modal-card budget-split-modal" role="dialog" aria-modal="true" aria-labelledby="budget-split-title">
+          <div className="modal-heading"><div><h2 id="budget-split-title">Payday Split</h2><p>{splitEditor.label} · {money(splitEditor.total, actuals.currency)}</p></div><button className="icon-button" type="button" onClick={() => setSplitEditor(null)} aria-label="Close"><X size={18} /></button></div>
+          <div className="budget-split-presets" role="group" aria-label="Split presets">
+            <button type="button" onClick={() => setSplitEditor({ ...splitEditor, cutoff1Amount: splitEditor.total.toFixed(2) })}>100% 1st</button>
+            <button type="button" onClick={() => setSplitEditor({ ...splitEditor, cutoff1Amount: "0" })}>100% 2nd</button>
+            <button type="button" onClick={() => setSplitEditor({ ...splitEditor, cutoff1Amount: (splitEditor.total / 2).toFixed(2) })}>50 / 50</button>
+            <button type="button" className="active">Custom</button>
+          </div>
+          <div className="budget-split-inputs">
+            <label className="form-field">1st Cutoff ({firstPercent.toFixed(1)}%)<input autoFocus type="number" min="0" max={splitEditor.total} step="0.01" inputMode="decimal" value={cutoff1Amount} onChange={(event) => { if (isValidAllocationInput(event.target.value)) setSplitEditor({ ...splitEditor, cutoff1Amount: event.target.value }); }} /></label>
+            <label className="form-field">2nd Cutoff ({secondPercent.toFixed(1)}%)<input type="number" min="0" step="0.01" readOnly value={draftSplit.cutoff2Amount} /></label>
+          </div>
+          <p className="budget-split-total">Total remains <strong>{money(splitEditor.total, actuals.currency)}</strong></p>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setSplitEditor(null)}>Cancel</button><button type="button" className="button primary" onClick={() => { setCustomAllocationSplit(splitEditor.id, splitEditor.total, cutoff1Amount); setSplitEditor(null); }}>Save Split</button></div>
+        </section></div>;
+      })()}
+
+      {showPaydayManager && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPaydayManager(false); }}><section className="modal-card budget-payday-modal" role="dialog" aria-modal="true" aria-labelledby="budget-payday-title">
+        <div className="modal-heading"><div><h2 id="budget-payday-title">Manage Paydays</h2><p>Assign income sources to the cutoff that funds the allocation.</p></div><button className="icon-button" type="button" onClick={() => setShowPaydayManager(false)} aria-label="Close"><X size={18} /></button></div>
+        <div className="budget-payday-editors">{paydayCutoffs.map((cutoff, index) => <section key={cutoff.key}>
+          <label className="form-field">Cutoff label<input maxLength={40} value={cutoff.label} onChange={(event) => setPaydayDraftState({ month: selectedMonth, values: paydayCutoffs.map((row) => row.key === cutoff.key ? { ...row, label: event.target.value } : row) })} /></label>
+          <div className="form-grid">
+            <label className="form-field">Window starts day<input type="number" min="1" max="31" value={cutoff.startDay} onChange={(event) => setPaydayDraftState({ month: selectedMonth, values: paydayCutoffs.map((row) => row.key === cutoff.key ? { ...row, startDay: Math.min(31, Math.max(1, Number(event.target.value) || 1)) } : row) })} /></label>
+            <label className="form-field">Window ends day<input type="number" min={cutoff.startDay} max="31" value={cutoff.endDay} onChange={(event) => setPaydayDraftState({ month: selectedMonth, values: paydayCutoffs.map((row) => row.key === cutoff.key ? { ...row, endDay: Math.min(31, Math.max(row.startDay, Number(event.target.value) || row.startDay)) } : row) })} /></label>
+          </div>
+          <fieldset className="budget-payday-sources"><legend>Assigned income sources</legend>{currencyIncomeSources.length ? currencyIncomeSources.map((source) => <label key={source.id}><input type="checkbox" checked={cutoff.incomeSourceIds.includes(source.id)} onChange={(event) => setPaydayDraftState({ month: selectedMonth, values: paydayCutoffs.map((row) => row.key === cutoff.key ? { ...row, incomeSourceIds: event.target.checked ? [...row.incomeSourceIds.filter((id) => id !== source.id), source.id] : row.incomeSourceIds.filter((id) => id !== source.id) } : event.target.checked ? { ...row, incomeSourceIds: row.incomeSourceIds.filter((id) => id !== source.id) } : row) })} />{source.name}<small>{money(monthlyIncomeAmount(Number(source.amount), source.frequency), source.currency)}</small></label>) : <p>No active income sources use {planCurrency}.</p>}</fieldset>
+          <span className="budget-payday-total">Estimated income <strong>{money(index === 0 ? cutoffIncomes.cutoff1 : cutoffIncomes.cutoff2, actuals.currency)}</strong></span>
+        </section>)}</div>
+        <p className="budget-reference-note">Unassigned income and carry-forward funds are divided evenly between cutoffs.</p>
+        <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setPaydayDraftState({ month: "", values: [] })}>Reset</button><button type="button" className="button primary" onClick={() => setShowPaydayManager(false)}>Done</button></div>
+      </section></div>}
 
       {showIncomeForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowIncomeForm(false); }}><section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-income-title">
         <div className="modal-heading"><div><h2 id="budget-income-title">{incomeDraft.id ? "Edit income source" : "Add income source"}</h2><p>{incomeDraft.id ? `This source is saved in ${incomeDraft.currency}.` : `New sources use your workspace default currency (${defaultCurrency}).`}</p></div><button className="icon-button" onClick={() => setShowIncomeForm(false)} aria-label="Close"><X size={18} /></button></div>
@@ -2079,6 +2367,31 @@ function BudgetMetric({
     </div>
     <strong className={over ? "budget-over-limit" : undefined}>{value}</strong>
     <small>{subtitle}</small>
+  </article>;
+}
+
+function CutoffOverviewCard({
+  title,
+  subtitle,
+  view,
+  activeView,
+  currency,
+  income,
+  allocated,
+}: {
+  title: string;
+  subtitle: string;
+  view: CutoffView;
+  activeView: CutoffView;
+  currency: string;
+  income: number;
+  allocated: number;
+}) {
+  const remaining = roundMoney(income - allocated);
+  const allocatedPercentage = income > 0 ? allocated / income * 100 : allocated > 0 ? 100 : 0;
+  return <article className={`panel budget-cutoff-card ${activeView !== "all" && activeView === view ? "selected" : ""} ${remaining < 0 ? "over" : ""}`} data-cutoff-view={view}>
+    <div className="budget-cutoff-card-heading"><div><span>{title}</span><small>{subtitle}</small></div><b>{allocatedPercentage.toFixed(1)}% allocated</b></div>
+    <div><span><small>{view === "all" ? "Available Income" : "Income"}</small><strong>{money(income, currency)}</strong></span><span><small>Allocated</small><strong>{money(allocated, currency)}</strong></span><span><small>{remaining < 0 ? "Over-allocated" : "Unallocated / Remaining"}</small><strong className={remaining < 0 ? "budget-over-limit" : ""}>{money(remaining, currency)}</strong></span></div>
   </article>;
 }
 

@@ -12,12 +12,13 @@ const removeDeleteGuardMigration = readFileSync("supabase/migrations/20261208000
 const periodMigration = readFileSync("supabase/migrations/202612120001_budget_period_setup.sql", "utf8");
 const nearLimitMigration = readFileSync("supabase/migrations/202612120002_budget_near_limit_setting.sql", "utf8");
 const loanMigration = readFileSync("supabase/migrations/202612120003_loan_management.sql", "utf8");
+const cutoffMigration = readFileSync("supabase/migrations/202612130002_budget_payday_cutoffs.sql", "utf8");
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
 
 test("category budget exposes accessible table and expandable card controls", () => {
-  assert.match(component, /<table className="budget-category-table">/);
+  assert.match(component, /<table className=\{`budget-category-table cutoff-view-\$\{cutoffView\}`\}>/);
   assert.match(component, /<caption className="sr-only">/);
   assert.match(component, /<th scope="col">Category \/ Subcategory<\/th>/);
   assert.match(component, /aria-expanded=\{expandedCategories\.has\(category\.id\)\}/);
@@ -66,7 +67,7 @@ test("category budget includes stacked mobile cards and visible save state", () 
       component.indexOf('className="budget-main-grid"'),
   );
   assert.match(styles, /@media \(max-width: 700px\)/);
-  assert.match(styles, /grid-template-areas: "category status" "allocated actual" "remaining actions"/);
+  assert.match(styles, /grid-template-areas: "category status" "splitfirst splitsecond" "splitmode splitmode" "allocated actual" "remaining actions"/);
   assert.match(styles, /budget-subcategory-row/);
   assert.match(styles, /budget-subcategory-badge/);
   assert.match(styles, /budget-calculated-value/);
@@ -111,6 +112,24 @@ test("budget charts expose accessible expanded views", () => {
   assert.match(styles, /budget-expanded-bars/);
   assert.match(styles, /@media \(max-width: 790px\)/);
   assert.match(styles, /budget-chart-modal \{ width: 100%; max-height: calc\(100vh - 16px\)/);
+});
+
+test("budget plan exposes payday cutoff filters, split controls, and compact mobile save summary", () => {
+  assert.match(component, /Cutoff Split Enabled/);
+  assert.match(component, /All Month/);
+  assert.match(component, /1st Cutoff Only/);
+  assert.match(component, /2nd Cutoff Only/);
+  assert.match(component, /Manage Paydays/);
+  assert.match(component, /1st Cutoff Split/);
+  assert.match(component, /2nd Cutoff Split/);
+  assert.match(component, /Payday Split/);
+  assert.match(component, /Save Split/);
+  assert.match(component, /budget-cutoff-save-summary/);
+  assert.match(styles, /budget-cutoff-overview/);
+  assert.match(styles, /budget-save-bar \{ position: sticky; bottom: 0/);
+  assert.match(cutoffMigration, /cutoff_1_amount/);
+  assert.match(cutoffMigration, /save_budget_cutoff_plan/);
+  assert.match(cutoffMigration, /copy_budget_allocation_split/);
 });
 
 test("subcategory persistence enforces authenticated ownership and draft payloads", () => {
@@ -187,7 +206,7 @@ test("budget setup has responsive full-screen mobile behavior and focusable cont
 });
 
 test("Category Budget uses Actual Spent and configured remaining-percent statuses", () => {
-  assert.match(component, /<th scope="col" className="budget-money-cell">Actual Spent<\/th>/);
+  assert.match(component, /<th scope="col" className="budget-money-cell">Used \/ Actual<\/th>/);
   assert.match(component, /data-label="Actual Spent"/);
   assert.match(component, /Actual spent for/);
   assert.match(component, /nearLimitPercentage/);

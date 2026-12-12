@@ -211,6 +211,13 @@ export type Database = {
           period_end_date: string;
           frequency: string;
           income_source_mode: string;
+          payday_cutoffs: Array<{
+            key: "cutoff_1" | "cutoff_2";
+            label: string;
+            startDay: number;
+            endDay: number;
+            incomeSourceIds: string[];
+          }>;
           closed_at: string | null;
           notes: string;
           created_at: string;
@@ -230,6 +237,13 @@ export type Database = {
           period_end_date?: string;
           frequency?: string;
           income_source_mode?: string;
+          payday_cutoffs?: Array<{
+            key: "cutoff_1" | "cutoff_2";
+            label: string;
+            startDay: number;
+            endDay: number;
+            incomeSourceIds: string[];
+          }>;
           closed_at?: string | null;
           notes?: string;
         },
@@ -246,6 +260,13 @@ export type Database = {
           period_end_date: string;
           frequency: string;
           income_source_mode: string;
+          payday_cutoffs: Array<{
+            key: "cutoff_1" | "cutoff_2";
+            label: string;
+            startDay: number;
+            endDay: number;
+            incomeSourceIds: string[];
+          }>;
           closed_at: string | null;
           notes: string;
         }>
@@ -320,6 +341,9 @@ export type Database = {
           category_icon: string;
           category_notes: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
           created_at: string;
         },
         {
@@ -331,6 +355,9 @@ export type Database = {
           category_icon: string;
           category_notes?: string;
           amount: number;
+          split_mode?: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount?: number;
+          cutoff_2_amount?: number;
         },
         Partial<{
           category_name: string;
@@ -338,6 +365,9 @@ export type Database = {
           category_icon: string;
           category_notes: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
         }>
       >;
       budget_card_allocations: Table<
@@ -347,6 +377,9 @@ export type Database = {
           card_id: string | null;
           card_name: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
           created_at: string;
         },
         {
@@ -354,11 +387,17 @@ export type Database = {
           card_id?: string | null;
           card_name: string;
           amount: number;
+          split_mode?: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount?: number;
+          cutoff_2_amount?: number;
         },
         Partial<{
           card_id: string | null;
           card_name: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
         }>
       >;
       budget_subcategory_allocations: Table<
@@ -369,6 +408,9 @@ export type Database = {
           subcategory_id: string | null;
           subcategory_name: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
           created_at: string;
         },
         {
@@ -377,12 +419,18 @@ export type Database = {
           subcategory_id?: string | null;
           subcategory_name: string;
           amount: number;
+          split_mode?: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount?: number;
+          cutoff_2_amount?: number;
         },
         Partial<{
           category_id: string;
           subcategory_id: string | null;
           subcategory_name: string;
           amount: number;
+          split_mode: "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+          cutoff_1_amount: number;
+          cutoff_2_amount: number;
         }>
       >;
       loans: Table<
@@ -649,6 +697,10 @@ export type Database = {
           p_subcategories: Json;
           p_subcategory_allocations: Json;
         };
+        Returns: string;
+      };
+      save_budget_cutoff_plan: {
+        Args: { p_month: string; p_cutoffs: Json; p_splits: Json };
         Returns: string;
       };
       close_budget_period: {

@@ -537,6 +537,58 @@ export function GroceryModule({
     setScreen("manage");
   }
 
+  async function reopenCart(cart: Cart) {
+    const ongoing: Cart = {
+      ...cart,
+      status: "in_progress",
+      completed_at: null,
+      total: 0,
+      updated_at: new Date().toISOString(),
+    };
+    setSaving(true);
+    setError("");
+    if (previewMode) {
+      if (!storePreview(carts.map((row) => row.id === ongoing.id ? ongoing : row), items)) {
+        setSaving(false);
+        return false;
+      }
+    } else {
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) {
+        setError("Connect Supabase to reopen this grocery cart.");
+        setSaving(false);
+        return false;
+      }
+      const { error: updateError } = await supabase
+        .from("grocery_carts")
+        .update({
+          status: "in_progress",
+          completed_at: null,
+          total: 0,
+        })
+        .eq("id", cart.id);
+      if (updateError) {
+        setError(updateError.message);
+        setSaving(false);
+        return false;
+      }
+      setCarts((current) => current.map((row) => row.id === ongoing.id ? ongoing : row));
+    }
+    setSaving(false);
+    onCartChanged?.();
+    return true;
+  }
+
+  async function openCurrentCart(cart: Cart) {
+    if (cart.status === "completed") {
+      if (!await reopenCart(cart)) return;
+      openManage({ ...cart, status: "in_progress", completed_at: null, total: 0 });
+      showMessage("Cart reopened and ready for shopping.");
+      return;
+    }
+    openManage(cart);
+  }
+
   function beginEditCart() {
     if (!activeCart) return;
     setCartDraft({
@@ -861,6 +913,16 @@ export function GroceryModule({
     setActiveCartId("");
     onCartChanged?.();
     showMessage("Cart completed and saved to history.");
+  }
+
+  async function setCartStatus(status: Cart["status"]) {
+    if (!activeCart || activeCart.status === status) return;
+    if (status === "completed") {
+      await completeCart();
+      return;
+    }
+
+    if (await reopenCart(activeCart)) showMessage("Cart marked as in progress.");
   }
 
   function toggleSourceItem(itemId: string) {
@@ -1239,7 +1301,7 @@ export function GroceryModule({
             <div className="grocery-current-main">
               <span className="grocery-cart-icon"><ShoppingBasket size={23} /></span>
               <div><strong>{currentCart.name}</strong><small>{periodLabel(currentCart)}</small></div>
-              <button className="button primary small" onClick={() => openManage(currentCart)}>{currentCart.status === "completed" ? "View cart" : "Continue shopping"}</button>
+              <button className="button primary small" onClick={() => void openCurrentCart(currentCart)} disabled={saving}>{currentCart.status === "completed" ? "Reopen cart" : "Continue shopping"}</button>
             </div>
             <div className="grocery-stat-grid">
               <GroceryStat label="Cart total" value={money(currentTotals.total, currentCart.currency)} highlight />
@@ -1291,10 +1353,15 @@ export function GroceryModule({
       {screen === "manage" && activeCart && <div className="grocery-manage-page">
         <div className="grocery-back-row"><button className="text-button" onClick={() => setScreen("overview")}><ArrowLeft size={15} /> Groceries</button></div>
         <div className="page-heading grocery-manage-heading">
-          <div><h1>{activeCart.name}</h1><p>{periodLabel(activeCart)} <span className="grocery-status">{activeCart.status === "completed" ? "Completed" : "In Progress"}</span></p></div>
+          <div><h1>{activeCart.name}</h1><p>{periodLabel(activeCart)} <select
+            aria-label="Cart status"
+            className={`grocery-status ${activeCart.status === "completed" ? "completed" : ""}`}
+            value={activeCart.status}
+            disabled={saving}
+            onChange={(event) => void setCartStatus(event.target.value as Cart["status"])}
+          ><option value="in_progress">In Progress</option><option value="completed">Completed</option></select></p></div>
           <div className="grocery-budget-heading-actions">
             <button className="button secondary small" onClick={beginEditCart}><PencilLine size={14} /> Edit cart details</button>
-            <span className="grocery-manage-total">{money(totals.total, activeCart.currency)}</span>
           </div>
         </div>
         <div className="grocery-toolbar"><label className="search-field"><Search size={16} /><input value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label><div><button className="button secondary small" onClick={() => openReuse()}><Copy size={14} /> Reuse previous items</button><button className="button secondary small" onClick={() => { setShowImportDialog(true); setError(""); setImportError(""); }}><Upload size={14} /> Import items</button><button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button><GroceryShareControl cartId={activeCart.id} cartName={activeCart.name} disabled={previewMode || activeCart.status !== "in_progress"} onCoauthorsChange={setShareCoauthors} /></div></div>
@@ -1407,7 +1474,7 @@ export function GroceryModule({
             <div className="panel-heading"><div><div className="section-title"><ShoppingBasket size={17} /><h2>Cart details</h2></div></div><span className={`grocery-status ${selectedHistoryCart.status === "completed" ? "completed" : ""}`}>{selectedHistoryCart.status === "completed" ? "Completed" : "In Progress"}</span></div><strong>{selectedHistoryCart.name}</strong><p>{periodLabel(selectedHistoryCart)}</p>
             {historyItems.length ? <div className="history-item-list">{historyItems.map((item) => <div key={item.id}><span>{item.name}<small>{item.quantity} {item.unit}</small></span><span>{money(Number(item.unit_price), selectedHistoryCart.currency)}<small>{money(Number(item.quantity) * Number(item.unit_price), selectedHistoryCart.currency)}</small></span></div>)}</div> : <p className="grocery-muted-copy">No items were saved in this cart.</p>}
             <div className="history-total"><span>Cart total</span><strong>{money(summarizeItems(historyItems).total, selectedHistoryCart.currency)}</strong></div>
-            <div className="grocery-history-actions"><button className="button secondary small" onClick={() => openManage(selectedHistoryCart)}>Edit cart</button><button className="button secondary small" onClick={() => openHistoryReuse(selectedHistoryCart)}>Reuse items</button><button className="button danger-button small" onClick={() => setDeleteCart(selectedHistoryCart)}>Delete cart</button></div>
+            <div className="grocery-history-actions"><button className="button secondary small" disabled={saving} onClick={() => void openCurrentCart(selectedHistoryCart)}>{selectedHistoryCart.status === "completed" ? "Reopen cart" : "Edit cart"}</button><button className="button secondary small" onClick={() => openHistoryReuse(selectedHistoryCart)}>Reuse items</button><button className="button danger-button small" onClick={() => setDeleteCart(selectedHistoryCart)}>Delete cart</button></div>
           </section>}
         </div>
       </div>}

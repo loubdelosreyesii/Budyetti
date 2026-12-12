@@ -32,6 +32,12 @@ import {
   setupIncomeIsValid,
   setupIncomeTotal,
   validateBudgetPeriod,
+  allocationSplitFor,
+  allocationSplitFromSaved,
+  cutoffAllocationTotals,
+  cutoffIncomeTotals,
+  defaultPaydayCutoffs,
+  normalizeCustomAllocationSplit,
   type BudgetAllocation,
   type BudgetPlan,
   type CardPayment,
@@ -95,6 +101,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     period_end_date: "2026-06-30",
     frequency: "monthly",
     income_source_mode: "existing",
+    payday_cutoffs: defaultPaydayCutoffs(),
     closed_at: null,
     notes: "",
     created_at: "",
@@ -167,6 +174,7 @@ test("budget actuals include completed same-currency groceries and manual card p
     period_end_date: "2026-06-30",
     frequency: "monthly",
     income_source_mode: "existing",
+    payday_cutoffs: defaultPaydayCutoffs(),
     closed_at: null,
     notes: "",
     created_at: "",
@@ -183,8 +191,8 @@ test("budget actuals include completed same-currency groceries and manual card p
     { id: "p3", user_id: "user", card_id: "foreign-card", card_name: "Foreign", paid_at: "2026-06-05", currency: "USD", amount: 4, notes: "", created_at: "" },
   ];
   const allocations: BudgetAllocation[] = [
-    { id: "a1", plan_id: "plan", category_id: "groceries", category_key: "groceries", category_name: "Groceries", category_color: "#08a84f", category_icon: "shopping-basket", category_notes: "", amount: 3000, created_at: "" },
-    { id: "a2", plan_id: "plan", category_id: "cards", category_key: "credit_cards", category_name: "Credit Cards", category_color: "#8070c5", category_icon: "credit-card", category_notes: "", amount: 2000, created_at: "" },
+    { id: "a1", plan_id: "plan", category_id: "groceries", category_key: "groceries", category_name: "Groceries", category_color: "#08a84f", category_icon: "shopping-basket", category_notes: "", amount: 3000, split_mode: "FULL_1ST", cutoff_1_amount: 3000, cutoff_2_amount: 0, created_at: "" },
+    { id: "a2", plan_id: "plan", category_id: "cards", category_key: "credit_cards", category_name: "Credit Cards", category_color: "#8070c5", category_icon: "credit-card", category_notes: "", amount: 2000, split_mode: "FULL_1ST", cutoff_1_amount: 2000, cutoff_2_amount: 0, created_at: "" },
   ];
 
   const result = calculateBudgetActuals({
@@ -219,6 +227,45 @@ test("budget summary and category remaining update from current drafts", () => {
     unallocatedIncome: 6499.75,
   });
   assert.equal(categoryRemaining(3500.25, 1000.75), 2499.5);
+});
+
+test("payday allocation splits preserve exact item totals", () => {
+  assert.deepEqual(allocationSplitFor(15750, "FULL_1ST"), {
+    splitMode: "FULL_1ST",
+    cutoff1Amount: "15750.00",
+    cutoff2Amount: "0.00",
+  });
+  assert.deepEqual(allocationSplitFor(1000.01, "SPLIT_50_50"), {
+    splitMode: "SPLIT_50_50",
+    cutoff1Amount: "500.01",
+    cutoff2Amount: "500.00",
+  });
+  assert.deepEqual(normalizeCustomAllocationSplit(3600, "1800.25"), {
+    splitMode: "CUSTOM",
+    cutoff1Amount: "1800.25",
+    cutoff2Amount: "1799.75",
+  });
+  assert.deepEqual(allocationSplitFromSaved(2000, "CUSTOM", 2500, 500), allocationSplitFor(2000, "FULL_1ST"));
+});
+
+test("cutoff income and allocations expose timing shortfalls", () => {
+  const sources: IncomeSource[] = [
+    { id: "salary-1", user_id: "user", name: "Salary 1", income_type: "salary", amount: 41817.79, currency: "PHP", frequency: "monthly", starting_amount_enabled: false, starting_amount: 0, starting_amount_month: "2026-06-01", notes: "", active: true, created_at: "", updated_at: "" },
+    { id: "salary-2", user_id: "user", name: "Salary 2", income_type: "salary", amount: 49000, currency: "PHP", frequency: "monthly", starting_amount_enabled: false, starting_amount: 0, starting_amount_month: "2026-06-01", notes: "", active: true, created_at: "", updated_at: "" },
+  ];
+  const cutoffs = defaultPaydayCutoffs();
+  cutoffs[0].incomeSourceIds = ["salary-1"];
+  cutoffs[1].incomeSourceIds = ["salary-2"];
+  assert.deepEqual(cutoffIncomeTotals(90817.79, sources, cutoffs), {
+    cutoff1: 41817.79,
+    cutoff2: 49000,
+  });
+  const totals = cutoffAllocationTotals({
+    rent: allocationSplitFor(20000, "FULL_1ST"),
+    utilities: allocationSplitFor(5000, "SPLIT_50_50"),
+  });
+  assert.deepEqual(totals, { cutoff1: 22500, cutoff2: 2500 });
+  assert.equal(41817.79 - totals.cutoff1, 19317.79);
 });
 
 test("card sub-allocations validate without double-counting the parent total", () => {

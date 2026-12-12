@@ -33,6 +33,20 @@ export type BudgetSubcategoryAllocation = Database["public"]["Tables"]["budget_s
 export type CardPayment = Database["public"]["Tables"]["card_payments"]["Row"];
 export type GroceryCart = Database["public"]["Tables"]["grocery_carts"]["Row"];
 export type BudgetStatus = "Not budgeted" | "On track" | "Near limit" | "Limit reached" | "Over limit";
+export type CutoffView = "all" | "cutoff_1" | "cutoff_2";
+export type AllocationSplitMode = "FULL_1ST" | "FULL_2ND" | "SPLIT_50_50" | "CUSTOM";
+export type AllocationSplit = {
+  splitMode: AllocationSplitMode;
+  cutoff1Amount: string;
+  cutoff2Amount: string;
+};
+export type PaydayCutoff = {
+  key: "cutoff_1" | "cutoff_2";
+  label: string;
+  startDay: number;
+  endDay: number;
+  incomeSourceIds: string[];
+};
 export const defaultNearLimitPercentage = 20;
 export type StartingAmountMode = "carry_forward" | "reset_monthly";
 export type BudgetFrequency = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
@@ -153,6 +167,141 @@ export function roundMoney(amount: number) {
   if (!Number.isFinite(amount)) return 0;
   const rounded = Math.round((amount + Number.EPSILON) * 100) / 100;
   return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function defaultPaydayCutoffs(): PaydayCutoff[] {
+  return [
+    { key: "cutoff_1", label: "1st Cutoff", startDay: 1, endDay: 15, incomeSourceIds: [] },
+    { key: "cutoff_2", label: "2nd Cutoff", startDay: 16, endDay: 31, incomeSourceIds: [] },
+  ];
+}
+
+export function normalizePaydayCutoffs(value: unknown): PaydayCutoff[] {
+  if (!Array.isArray(value)) return defaultPaydayCutoffs();
+  const defaults = defaultPaydayCutoffs();
+  return defaults.map((fallback) => {
+    const saved = value.find((entry) =>
+      entry && typeof entry === "object" && (entry as PaydayCutoff).key === fallback.key,
+    ) as Partial<PaydayCutoff> | undefined;
+    const startDay = Math.min(31, Math.max(1, Number(saved?.startDay) || fallback.startDay));
+    const endDay = Math.min(31, Math.max(startDay, Number(saved?.endDay) || fallback.endDay));
+    return {
+      ...fallback,
+      label: typeof saved?.label === "string" && saved.label.trim() ? saved.label.trim().slice(0, 40) : fallback.label,
+      startDay,
+      endDay,
+      incomeSourceIds: Array.isArray(saved?.incomeSourceIds)
+        ? saved.incomeSourceIds.filter((id): id is string => typeof id === "string")
+        : [],
+    };
+  });
+}
+
+export function allocationSplitFor(
+  total: string | number,
+  mode: AllocationSplitMode = "FULL_1ST",
+): AllocationSplit {
+  const amount = nonNegativeMoney(total);
+  if (mode === "FULL_2ND") {
+    return { splitMode: mode, cutoff1Amount: "0.00", cutoff2Amount: amount.toFixed(2) };
+  }
+  if (mode === "SPLIT_50_50") {
+    const first = roundMoney(amount / 2);
+    return {
+      splitMode: mode,
+      cutoff1Amount: first.toFixed(2),
+      cutoff2Amount: roundMoney(amount - first).toFixed(2),
+    };
+  }
+  return { splitMode: mode, cutoff1Amount: amount.toFixed(2), cutoff2Amount: "0.00" };
+}
+
+export function normalizeCustomAllocationSplit(
+  total: string | number,
+  cutoff1: string | number,
+): AllocationSplit {
+  const amount = nonNegativeMoney(total);
+  const requestedFirst = Number(cutoff1);
+  const first = Number.isFinite(requestedFirst)
+    ? roundMoney(Math.min(amount, Math.max(0, requestedFirst)))
+    : amount;
+  return {
+    splitMode: "CUSTOM",
+    cutoff1Amount: first.toFixed(2),
+    cutoff2Amount: roundMoney(amount - first).toFixed(2),
+  };
+}
+
+export function allocationSplitFromSaved(
+  total: string | number,
+  mode: unknown,
+  cutoff1: unknown,
+  cutoff2: unknown,
+): AllocationSplit {
+  const amount = nonNegativeMoney(total);
+  const validMode: AllocationSplitMode =
+    mode === "FULL_1ST" || mode === "FULL_2ND" || mode === "SPLIT_50_50" || mode === "CUSTOM"
+      ? mode
+      : "FULL_1ST";
+  if (validMode !== "CUSTOM") return allocationSplitFor(amount, validMode);
+  const first = nonNegativeMoney(Number(cutoff1));
+  const second = nonNegativeMoney(Number(cutoff2));
+  if (roundMoney(first + second) !== amount) return allocationSplitFor(amount, "FULL_1ST");
+  return {
+    splitMode: validMode,
+    cutoff1Amount: first.toFixed(2),
+    cutoff2Amount: second.toFixed(2),
+  };
+}
+
+export function cutoffAllocationTotals(
+  splits: Record<string, AllocationSplit>,
+  allowedIds?: string[],
+) {
+  const ids = allowedIds ?? Object.keys(splits);
+  return ids.reduce(
+    (totals, id) => {
+      const split = splits[id];
+      totals.cutoff1 = roundMoney(totals.cutoff1 + nonNegativeMoney(split?.cutoff1Amount ?? 0));
+      totals.cutoff2 = roundMoney(totals.cutoff2 + nonNegativeMoney(split?.cutoff2Amount ?? 0));
+      return totals;
+    },
+    { cutoff1: 0, cutoff2: 0 },
+  );
+}
+
+export function cutoffIncomeTotals(
+  income: number,
+  sources: IncomeSource[],
+  cutoffs: PaydayCutoff[],
+) {
+  const assigned = new Set(cutoffs.flatMap((cutoff) => cutoff.incomeSourceIds));
+  const sourceTotals = new Map(
+    cutoffs.map((cutoff) => [
+      cutoff.key,
+      roundMoney(sources
+        .filter((source) =>
+          source.active &&
+          cutoff.incomeSourceIds.includes(source.id),
+        )
+        .reduce((total, source) => total + monthlyIncomeAmount(Number(source.amount), source.frequency), 0)),
+    ]),
+  );
+  const unassigned = roundMoney(sources
+    .filter((source) => source.active && !assigned.has(source.id))
+    .reduce((total, source) => total + monthlyIncomeAmount(Number(source.amount), source.frequency), 0));
+  const knownIncome = roundMoney(
+    sources.filter((source) => source.active).reduce(
+      (total, source) => total + monthlyIncomeAmount(Number(source.amount), source.frequency),
+      0,
+    ),
+  );
+  const carriedOrOtherIncome = roundMoney(income - knownIncome);
+  const first = roundMoney((sourceTotals.get("cutoff_1") ?? 0) + unassigned / 2 + carriedOrOtherIncome / 2);
+  return {
+    cutoff1: first,
+    cutoff2: roundMoney(income - first),
+  };
 }
 
 function dateFromIso(value: string) {
