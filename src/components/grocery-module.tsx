@@ -1290,14 +1290,19 @@ export function GroceryModule({
 
       {screen === "manage" && activeCart && <div className="grocery-manage-page">
         <div className="grocery-back-row"><button className="text-button" onClick={() => setScreen("overview")}><ArrowLeft size={15} /> Groceries</button></div>
-        <div className="page-heading grocery-manage-heading"><div><h1>{activeCart.name}</h1><p>{periodLabel(activeCart)} <span className="grocery-status">{activeCart.status === "completed" ? "Completed" : "In Progress"}</span></p></div><span className="grocery-manage-total">{money(totals.total, activeCart.currency)}</span></div>
+        <div className="page-heading grocery-manage-heading">
+          <div><h1>{activeCart.name}</h1><p>{periodLabel(activeCart)} <span className="grocery-status">{activeCart.status === "completed" ? "Completed" : "In Progress"}</span></p></div>
+          <div className="grocery-budget-heading-actions">
+            <button className="button secondary small" onClick={beginEditCart}><PencilLine size={14} /> Edit cart details</button>
+            <span className="grocery-manage-total">{money(totals.total, activeCart.currency)}</span>
+          </div>
+        </div>
         <div className="grocery-toolbar"><label className="search-field"><Search size={16} /><input value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label><div><button className="button secondary small" onClick={() => openReuse()}><Copy size={14} /> Reuse previous items</button><button className="button secondary small" onClick={() => { setShowImportDialog(true); setError(""); setImportError(""); }}><Upload size={14} /> Import items</button><button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button><GroceryShareControl cartId={activeCart.id} cartName={activeCart.name} disabled={previewMode || activeCart.status !== "in_progress"} onCoauthorsChange={setShareCoauthors} /></div></div>
         <div className="grocery-filter-strip" aria-label="Filter grocery items">
           {(["All", "Produce", "Pantry & Dry Goods", "Dairy & Eggs", "Meat & Poultry", "In Cart", "Pending"] as const).map((filter) =>
             <button type="button" key={filter} className={itemFilter === filter ? "active" : ""} onClick={() => setItemFilter(filter)}>{filter}</button>,
           )}
         </div>
-        <div className="grocery-manage-actions"><button className="button secondary small" onClick={beginEditCart}><PencilLine size={14} /> Edit cart details</button></div>
         {showCartEditor && <form className="panel grocery-create-panel" onSubmit={(event) => void saveCartDetails(event)}>
           <div className="panel-heading"><div><div className="section-title"><PencilLine size={17} /><h2>Edit cart details</h2></div><p>Update the name, schedule, date range, and currency.</p></div></div>
           <label className="form-field">Cart name<input required maxLength={100} value={cartDraft.name} onChange={(event) => setCartDraft({ ...cartDraft, name: event.target.value })} /></label>
@@ -1353,10 +1358,7 @@ export function GroceryModule({
                   onClick={() => void toggleInCart(item)}
                 >{item.in_cart ? <Check size={13} /> : <ShoppingCart size={13} />}{item.in_cart ? "In Cart" : "Pending"}</button></td>
                 <td data-label="Actions">
-                  <button className="icon-button" aria-label={`Edit ${item.name}`} onClick={() => beginEditItem(item)}>
-                    <span className="grocery-action-label">Edit</span>
-                    <span className="grocery-action-symbol"><PencilLine size={14} /></span>
-                  </button>
+                  <button className="icon-button" aria-label={`Edit ${item.name}`} onClick={() => beginEditItem(item)}><PencilLine size={14} /></button>
                   <button className="icon-button danger-icon" aria-label={`Delete ${item.name}`} onClick={() => setDeleteItem(item)}>
                     <span className="grocery-delete-label">Delete</span>
                     <Trash2 size={15} />
