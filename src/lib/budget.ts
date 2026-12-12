@@ -1,4 +1,26 @@
 import type { Database } from "@/lib/database.types";
+import type { Loan, LoanInstallment } from "@/lib/loans";
+
+function loanActualForCategoryMonth(
+  categoryId: string,
+  month: string,
+  loans: Loan[],
+  installments: LoanInstallment[],
+) {
+  const linkedIds = new Set(loans
+    .filter((loan) =>
+      loan.auto_sync_budget &&
+      loan.linked_budget_category_id === categoryId,
+    )
+    .map((loan) => loan.id));
+  return roundMoney(installments
+    .filter((installment) =>
+      linkedIds.has(installment.loan_id) &&
+      installment.status === "PAID" &&
+      (installment.paid_date ?? installment.due_date).slice(0, 7) === month,
+    )
+    .reduce((total, installment) => total + Number(installment.payment_amount), 0));
+}
 
 export type IncomeSource = Database["public"]["Tables"]["budget_income_sources"]["Row"];
 export type BudgetCategory = Database["public"]["Tables"]["budget_categories"]["Row"];
@@ -529,6 +551,8 @@ export function calculateBudgetActuals({
   cardAllocations,
   groceryCarts,
   cardPayments,
+  loans = [],
+  loanInstallments = [],
   nearLimitPercentage = defaultNearLimitPercentage,
 }: {
   month: string;
@@ -540,6 +564,8 @@ export function calculateBudgetActuals({
   cardAllocations: BudgetCardAllocation[];
   groceryCarts: GroceryCart[];
   cardPayments: CardPayment[];
+  loans?: Loan[];
+  loanInstallments?: LoanInstallment[];
   nearLimitPercentage?: number;
 }) {
   const plan = plans.find((row) => row.plan_month.slice(0, 7) === month);
@@ -565,7 +591,17 @@ export function calculateBudgetActuals({
       .filter((payment) => payment.currency === planCurrency)
       .reduce((total, payment) => total + Number(payment.amount), 0),
   );
-  const spent = roundMoney(grocerySpend + cardSpend);
+  const budgetSyncedLoanIds = new Set(loans
+    .filter((loan) => loan.auto_sync_budget && loan.linked_budget_category_id)
+    .map((loan) => loan.id));
+  const loanSpend = roundMoney(loanInstallments
+    .filter((installment) =>
+      budgetSyncedLoanIds.has(installment.loan_id) &&
+      installment.status === "PAID" &&
+      (installment.paid_date ?? installment.due_date).slice(0, 7) === month,
+    )
+    .reduce((total, installment) => total + Number(installment.payment_amount), 0));
+  const spent = roundMoney(grocerySpend + cardSpend + loanSpend);
   const foreignSpending = new Map<string, number>();
   const foreignGrocerySpending = new Map<string, number>();
   const foreignCardSpending = new Map<string, number>();
@@ -590,7 +626,12 @@ export function calculateBudgetActuals({
         ? grocerySpend
         : allocation.category_key === "credit_cards"
           ? cardSpend
-          : 0;
+          : loanActualForCategoryMonth(
+              allocation.category_id,
+              month,
+              loans,
+              loanInstallments,
+            );
     return {
       ...allocation,
       actual,
@@ -638,6 +679,7 @@ export function calculateBudgetActuals({
     spent,
     grocerySpend,
     cardSpend,
+    loanSpend,
     remaining: roundMoney(income - spent),
     unallocated: roundMoney(income - allocated),
     utilization: allocated > 0 ? spent / allocated * 100 : spent > 0 ? 100 : 0,

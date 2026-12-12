@@ -736,6 +736,81 @@ a { color: inherit; text-decoration: none; }
   .page-content { padding-right: 11px; padding-left: 11px; }
 }
   .budget-content { display: grid; gap: 12px; }
+  .budget-tab-bar { display: flex; align-items: center; gap: 4px; margin-top: -8px; padding-bottom: 3px; overflow-x: auto; border-bottom: 1px solid #e5ece7; }
+  .budget-tab-bar > button { display: inline-flex; min-height: 34px; flex: 0 0 auto; align-items: center; gap: 5px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #78867d; font-size: 10px; font-weight: 650; white-space: nowrap; }
+  .budget-tab-bar > button.active { border-bottom-color: var(--green); color: #087143; }
+  .budget-tab-bar > button > span { min-height: 16px; padding: 1px 5px; border-radius: 20px; background: #e5f7eb; color: #087143; font-size: 7px; }
+  .budget-loan-badge { display: inline-flex; min-height: 17px; align-items: center; gap: 3px; padding: 0 5px; border-radius: 20px; background: #e7f6ec; color: #287344; font-size: 7px; font-weight: 700; white-space: nowrap; }
+  .budget-synced-loan-value { color: #087143; font-weight: 650; }
+  .budget-synced-actual-value { display: inline-grid; justify-items: end; gap: 2px; }
+  .budget-synced-actual-value small { display: inline-flex; align-items: center; gap: 3px; color: #4d7b5e; font-size: 7px; }
+  .loan-management { display: grid; gap: 11px; }
+  .loan-breadcrumb { margin-top: -2px; color: #89958d; font-size: 9px; }
+  .loan-heading { margin-bottom: 0; }
+  .loan-card-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .loan-summary-card { display: grid; gap: 10px; min-width: 0; padding: 13px; border: 1px solid #e2eae5; border-radius: 8px; outline: none; background: white; color: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .loan-summary-card:hover,.loan-summary-card:focus-visible { border-color: #83c99f; box-shadow: 0 0 0 2px rgba(8,168,79,.08); }
+  .loan-summary-card.selected { border: 2px solid #16a34a; padding: 12px; box-shadow: 0 2px 7px rgba(8,113,67,.08); }
+  .loan-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .loan-card-heading > div { display: grid; min-width: 0; gap: 2px; }
+  .loan-card-heading strong { overflow: hidden; color: #263b2f; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .loan-card-heading small { color: #718078; font-size: 8px; }
+  .loan-card-heading > span { flex: 0 0 auto; color: #087143; font-size: 9px; font-weight: 700; }
+  .loan-card-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 18px; }
+  .loan-card-metrics > span { display: grid; gap: 2px; color: #849188; font-size: 8px; }
+  .loan-card-metrics b { color: #3e5046; font-size: 10px; font-weight: 650; }
+  .loan-card-metrics b small { font-size: 8px; font-weight: 450; }
+  .loan-link-row { display: flex; min-width: 0; align-items: center; gap: 5px; color: #4f7c5f; font-size: 8px; }
+  .loan-link-row svg { flex: 0 0 auto; }
+  .loan-link-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .loan-progress-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; }
+  .loan-progress-row > span { height: 7px; overflow: hidden; border-radius: 8px; background: #e5eee8; }
+  .loan-progress-row i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#08a84f,#45c67b); }
+  .loan-progress-row small { color: #718078; font-size: 8px; }
+  .loan-card-footer { display: flex; min-height: 28px; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid #edf2ee; }
+  .loan-sync-status { display: inline-flex; align-items: center; gap: 4px; color: #287344; font-size: 8px; font-weight: 700; }
+  .loan-sync-status.muted { color: #87938b; }
+  .loan-card-actions { display: flex; gap: 3px; }
+  .loan-card-actions .icon-button { width: 28px; height: 28px; }
+  .loan-schedule-panel { min-width: 0; padding: 0 12px 10px; }
+  .loan-schedule-panel .panel-heading { margin: 0 -12px; border-bottom: 1px solid #edf2ee; }
+  .loan-schedule-panel .panel-heading > div > p { margin: 3px 0 0 26px; color: #78867d; font-size: 9px; }
+  .loan-summary-strip { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px 12px; padding: 11px 2px; border-bottom: 1px solid #edf2ee; }
+  .loan-summary-strip > span { display: grid; gap: 3px; color: #829087; font-size: 8px; }
+  .loan-summary-strip strong { color: #35483c; font-size: 10px; }
+  .loan-schedule-wrap { width: 100%; overflow-x: auto; }
+  .loan-schedule-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9px; }
+  .loan-schedule-table th { height: 32px; padding: 0 7px; border-bottom: 1px solid #e6eee8; color: #758279; font-size: 8px; font-weight: 650; text-align: left; }
+  .loan-schedule-table th:nth-child(1) { width: 22%; }
+  .loan-schedule-table th:nth-child(2) { width: 15%; }
+  .loan-schedule-table th:nth-child(3) { width: 19%; }
+  .loan-schedule-table th:nth-child(4) { width: 25%; }
+  .loan-schedule-table th:nth-child(5) { width: 19%; }
+  .loan-schedule-table td { height: 36px; padding: 4px 7px; border-bottom: 1px solid #f0f3f1; color: #59675f; }
+  .loan-schedule-table tr:last-child td { border-bottom: 0; }
+  .loan-schedule-table td:nth-child(3) { font-variant-numeric: tabular-nums; }
+  .loan-schedule-table .button,.loan-schedule-table .text-button { font-size: 8px; }
+  .loan-status { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 8px; font-weight: 650; }
+  .loan-status i { width: 6px; height: 6px; border-radius: 50%; background: #98a39c; }
+  .loan-status.paid { color: #287344; }
+  .loan-status.upcoming { color: #a36a15; }
+  .loan-status.upcoming i { background: #d7952d; }
+  .loan-status.scheduled { color: #718078; }
+  .loan-status.overdue { color: #b13c37; }
+  .loan-status.overdue i { background: #c84943; }
+  .loan-schedule-pagination { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 10px; padding-top: 7px; border-top: 1px solid #edf2ee; }
+  .loan-schedule-pagination > div { display: flex; align-items: center; gap: 7px; color: #718078; font-size: 8px; }
+  .loan-schedule-pagination > .text-button { margin-left: auto; font-size: 8px; }
+  .loan-budget-banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #cfe9d8; border-radius: 8px; background: #edf9f1; color: #416f51; }
+  .loan-budget-banner > svg { flex: 0 0 auto; color: #08a84f; }
+  .loan-budget-banner > div { display: grid; gap: 2px; }
+  .loan-budget-banner strong { color: #286840; font-size: 10px; }
+  .loan-budget-banner p { margin: 0; font-size: 9px; line-height: 1.45; }
+  .loan-empty,.loan-analytics-placeholder { display: grid; min-height: 190px; place-items: center; align-content: center; gap: 7px; padding: 24px; text-align: center; }
+  .loan-empty > svg,.loan-analytics-placeholder > svg { color: #73b98b; }
+  .loan-empty h2,.loan-analytics-placeholder h2 { margin: 0; color: #385242; font-size: 15px; }
+  .loan-empty p,.loan-analytics-placeholder p { max-width: 460px; margin: 0 0 5px; color: #77857d; font-size: 10px; line-height: 1.5; }
+  .loan-modal { width: min(720px,calc(100vw - 28px)); max-height: 92vh; overflow-y: auto; }
   .budget-heading { margin-bottom: 0; }
   .budget-heading-actions { display: flex; align-items: flex-end; gap: 9px; }
   .budget-heading-actions > .button { min-height: 34px; white-space: nowrap; }
@@ -768,7 +843,7 @@ a { color: inherit; text-decoration: none; }
   .budget-source-value { text-align: right; }
   .budget-source-value strong { color: #3d5144; font-size: 10px; }
   .budget-source-actions { display: flex; align-items: center; gap: 4px; }
-  .budget-source-actions .text-button { color: #8d5b52; font-size: 9px; }
+  .budget-source-actions .icon-button { display: inline-grid; width: 29px; height: 29px; }
   .budget-source-actions button:disabled,.budget-category-row button:disabled { opacity: .45; }
   .budget-empty-copy { margin: 10px 0 3px; color: #78867d; font-size: 10px; }
   .budget-allocation-panel .panel-heading > div > p { margin: 3px 0 0 26px; color: #78867d; font-size: 9px; }
@@ -825,7 +900,7 @@ a { color: inherit; text-decoration: none; }
   .budget-subcategory-summary td > div { display: flex; align-items: center; justify-content: flex-start; gap: 12px; font-size: 9px; }
   .budget-subcategory-summary td > div strong { margin-right: auto; color: #3f5146; font-size: 10px; font-weight: 600; }
   .budget-subcategory-rollup-copy span { color: #718078; }
-  .budget-subcategory-summary td > .text-button { margin-top: 5px; }
+  .budget-subcategory-summary td > .text-button { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; white-space: nowrap; }
   .budget-subcategory-summary p { margin: 5px 0 0; color: #a63834; font-size: 9px; }
   .budget-subcategory-summary.invalid > td { border-left: 3px solid #bd3b3b; }
   .budget-category-table .budget-subcategory-row > td { height: 40px; background: #fbfdfc; font-size: 9px; }
@@ -1005,17 +1080,6 @@ a { color: inherit; text-decoration: none; }
   .grocery-budget-impact > span { display: flex; justify-content: space-between; gap: 8px; color: #728078; font-size: 9px; }
   .grocery-budget-impact strong { color: #43564a; font-size: 9px; text-align: right; }
   .grocery-budget-warning .modal-heading p { color: #a13d34; }
-  .budget-card-monitor { padding-bottom: 10px; }
-  .budget-card-monitor .panel-heading { align-items: flex-start; }
-  .budget-card-monitor .panel-heading > div > p { margin: 4px 0 0 26px; color: #78867d; font-size: 9px; }
-  .budget-card-monitor-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 0 12px 9px; padding: 9px; border: 1px solid #e6eee8; border-radius: 7px; background: #fbfdfb; }
-  .budget-card-monitor-summary > span { display: grid; gap: 3px; }
-  .budget-card-monitor-summary small { color: #78867d; font-size: 8px; }
-  .budget-card-monitor-summary strong { color: #405349; font-size: 10px; }
-  .budget-card-monitor-list { display: grid; margin: 0 12px; }
-  .budget-card-monitor-list > div { display: grid; grid-template-columns: minmax(0,1fr) repeat(3,auto); align-items: center; gap: 12px; padding: 7px 2px; border-bottom: 1px solid #edf2ee; color: #637168; font-size: 9px; }
-  .budget-card-monitor-list > div:last-child { border-bottom: 0; }
-  .budget-card-monitor-list > div strong { font-size: 8px; text-align: right; }
   .budget-close-modal { width: min(100%,520px); }
   .budget-close-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 14px 0; }
   .budget-close-summary > div { display: grid; gap: 5px; padding: 11px; border: 1px solid #e6eee8; border-radius: 7px; background: #fbfdfb; }
@@ -1115,7 +1179,6 @@ a { color: inherit; text-decoration: none; }
     .budget-charts-grid { grid-template-columns: 1fr; }
     .budget-chart-card:last-child { grid-column: auto; }
     .budget-payment-row { gap: 8px; }
-    .budget-card-monitor-list > div { gap: 7px; }
     .budget-chart-modal-layout { grid-template-columns: 1fr; gap: 16px; }
     .budget-expanded-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .mobile-nav { grid-template-columns: repeat(6,minmax(0,1fr)); }
@@ -1192,6 +1255,24 @@ a { color: inherit; text-decoration: none; }
     .budget-synced-actual { justify-items: end; }
     .budget-subcategory-row .icon-button { min-width: 44px; min-height: 44px; }
     .budget-subcategory-row .button,.budget-subcategory-row .text-button { min-height: 44px; }
+    .budget-tab-bar { width: calc(100% + 22px); margin-right: -11px; margin-left: -11px; padding-right: 11px; padding-left: 11px; }
+    .budget-tab-bar > button { min-height: 44px; }
+    .loan-heading { align-items: flex-start; }
+    .loan-heading > .button { min-height: 44px; }
+    .loan-card-grid { grid-template-columns: 1fr; }
+    .loan-summary-card { padding: 14px; }
+    .loan-summary-card.selected { padding: 13px; }
+    .loan-summary-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+    .loan-schedule-table,.loan-schedule-table tbody,.loan-schedule-table tr,.loan-schedule-table td { display: block; width: 100%; }
+    .loan-schedule-table thead { display: none; }
+    .loan-schedule-table tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 9px; margin: 8px 0; padding: 9px; border: 1px solid #e6eee8; border-radius: 7px; }
+    .loan-schedule-table td { display: flex; min-height: 36px; flex-direction: column; justify-content: center; gap: 2px; padding: 2px; border: 0; }
+    .loan-schedule-table td::before { color: #89958d; font-size: 8px; content: attr(data-label); }
+    .loan-schedule-table td:last-child { grid-column: 1 / -1; align-items: flex-end; }
+    .loan-schedule-table .button,.loan-schedule-table .text-button { min-height: 40px; }
+    .loan-schedule-pagination { align-items: flex-start; flex-direction: column; }
+    .loan-schedule-pagination > .text-button { align-self: flex-end; min-height: 40px; }
+    .loan-budget-banner { align-items: flex-start; }
     .budget-health-category { align-items: flex-start; }
     .budget-category-title { white-space: normal; }
     .budget-subcategory-badge { margin-top: 2px; }
@@ -1264,10 +1345,6 @@ a { color: inherit; text-decoration: none; }
     .budget-payment-row .text-button { grid-column: 1 / -1; justify-self: end; }
     .budget-payment-form { grid-template-columns: 1fr; }
     .budget-payment-preview,.budget-payment-form .modal-actions { grid-column: auto; }
-    .budget-card-monitor-summary { margin-right: 8px; margin-left: 8px; }
-    .budget-card-monitor-list { margin-right: 8px; margin-left: 8px; }
-    .budget-card-monitor-list > div { grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px; }
-    .budget-card-monitor-list > div strong { grid-column: 1 / -1; text-align: left; }
     .grocery-budget-card { padding-right: 9px; padding-left: 9px; }
     .grocery-budget-card .panel-heading { margin-right: -9px; margin-left: -9px; }
     .grocery-budget-metrics { gap: 5px; }

@@ -1,0 +1,477 @@
+"use client";
+
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Link2,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import {
+  amortizationPayment,
+  generateLoanSchedule,
+  installmentDisplayStatus,
+  loanSummary,
+  validateLoanDraft,
+  type Loan,
+  type LoanInstallment,
+} from "@/lib/loans";
+import { roundMoney } from "@/lib/budget";
+import type { BudgetData } from "@/lib/use-budget-data";
+
+type LoanDraft = {
+  id: string;
+  name: string;
+  principalAmount: string;
+  interestRatePa: string;
+  durationMonths: string;
+  startDate: string;
+  paymentDayOfMonth: string;
+  monthlyPayment: string;
+  linkedCategoryId: string;
+  autoCreateCategory: boolean;
+  autoSyncBudget: boolean;
+  alreadyPaid: string;
+  status: Loan["status"];
+};
+
+function createDraft(currentDate: string, loan?: Loan): LoanDraft {
+  return loan
+    ? {
+        id: loan.id,
+        name: loan.name,
+        principalAmount: String(loan.principal_amount),
+        interestRatePa: String(loan.interest_rate_pa),
+        durationMonths: String(loan.duration_months),
+        startDate: loan.start_date,
+        paymentDayOfMonth: String(loan.payment_day_of_month),
+        monthlyPayment: String(loan.monthly_amortization),
+        linkedCategoryId: loan.linked_budget_category_id ?? "",
+        autoCreateCategory: false,
+        autoSyncBudget: loan.auto_sync_budget,
+        alreadyPaid: "0",
+        status: loan.status,
+      }
+    : {
+        id: "",
+        name: "",
+        principalAmount: "",
+        interestRatePa: "0",
+        durationMonths: "48",
+        startDate: currentDate,
+        paymentDayOfMonth: currentDate.slice(8, 10).replace(/^0/, ""),
+        monthlyPayment: "",
+        linkedCategoryId: "",
+        autoCreateCategory: false,
+        autoSyncBudget: true,
+        alreadyPaid: "0",
+        status: "ACTIVE",
+      };
+}
+
+function money(amount: number, currency: string) {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+function dateLabel(value: string) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
+function shortDate(value: string) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
+function statusLabel(installment: LoanInstallment, today: string) {
+  const status = installmentDisplayStatus(installment, today);
+  if (status === "PAID") return "Paid & Synced";
+  const days = Math.max(0, Math.round(
+    (new Date(`${installment.due_date}T00:00:00Z`).getTime() -
+      new Date(`${today}T00:00:00Z`).getTime()) / 86400000,
+  ));
+  return status === "UPCOMING" ? `Upcoming (Due in ${days} days)` : "Scheduled";
+}
+
+export function LoanManagement({
+  previewMode,
+  currentDate,
+  currency,
+  selectedMonth,
+  data,
+  onRefresh,
+}: {
+  previewMode: boolean;
+  currentDate: string;
+  currency: string;
+  selectedMonth: string;
+  data: BudgetData;
+  onRefresh: () => Promise<void>;
+}) {
+  const loans = data.loans;
+  const [selectedLoanId, setSelectedLoanId] = useState(loans[0]?.id ?? "");
+  const [showForm, setShowForm] = useState(false);
+  const [draft, setDraft] = useState<LoanDraft>(createDraft(currentDate));
+  const [saving, setSaving] = useState(false);
+  const [processingId, setProcessingId] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [page, setPage] = useState(0);
+  const [showEntire, setShowEntire] = useState(false);
+  const selectedLoan = loans.find((loan) => loan.id === selectedLoanId) ?? loans[0];
+  const selectedSchedule = useMemo(() => data.loanInstallments
+    .filter((installment) => installment.loan_id === selectedLoan?.id)
+    .sort((left, right) => left.installment_number - right.installment_number),
+  [data.loanInstallments, selectedLoan?.id]);
+  const pageSize = showEntire ? Math.max(1, selectedSchedule.length) : 6;
+  const pageRows = selectedSchedule.slice(page * pageSize, page * pageSize + pageSize);
+  const pageCount = Math.max(1, Math.ceil(selectedSchedule.length / pageSize));
+  const totalObligations = roundMoney(loans
+    .filter((loan) => loan.status === "ACTIVE" && loan.auto_sync_budget)
+    .reduce((total, loan) => total + Number(loan.monthly_amortization), 0));
+
+  function openForm(loan?: Loan) {
+    setDraft(createDraft(currentDate, loan));
+    setError("");
+    setShowForm(true);
+  }
+
+  function calculatedPayment(nextDraft: LoanDraft) {
+    return amortizationPayment(
+      Number(nextDraft.principalAmount) || 0,
+      Number(nextDraft.interestRatePa) || 0,
+      Number(nextDraft.durationMonths) || 0,
+    );
+  }
+
+  async function saveLoan(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validationError = validateLoanDraft({
+      name: draft.name,
+      principalAmount: draft.principalAmount,
+      durationMonths: draft.durationMonths,
+      startDate: draft.startDate,
+      paymentDay: draft.paymentDayOfMonth,
+      monthlyPayment: draft.monthlyPayment,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Connect Supabase to save loans.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      setError(userError?.message ?? "Sign in to save loans.");
+      setSaving(false);
+      return;
+    }
+
+    let categoryId = draft.linkedCategoryId || null;
+    let createdCategoryId = "";
+    if (draft.autoCreateCategory) {
+      const { data: category, error: categoryError } = await supabase
+        .from("budget_categories")
+        .insert({
+          user_id: user.id,
+          name: `${draft.name.trim()} - Monthly Amortization`,
+          color: "#08a84f",
+          icon: "home",
+          notes: "Automatically created for recurring loan amortization.",
+        })
+        .select("*")
+        .single();
+      if (categoryError || !category) {
+        setError(categoryError?.message ?? "The linked budget category could not be created.");
+        setSaving(false);
+        return;
+      }
+      categoryId = category.id;
+      createdCategoryId = category.id;
+    }
+
+    const existing = loans.find((loan) => loan.id === draft.id);
+    const payload = {
+      user_id: user.id,
+      name: draft.name.trim(),
+      principal_amount: Number(draft.principalAmount),
+      interest_rate_pa: Number(draft.interestRatePa) || 0,
+      duration_months: Number(draft.durationMonths),
+      start_date: draft.startDate,
+      payment_day_of_month: Number(draft.paymentDayOfMonth),
+      monthly_amortization: Number(draft.monthlyPayment),
+      linked_budget_category_id: categoryId,
+      auto_sync_budget: draft.autoSyncBudget,
+      status: draft.status,
+    };
+    const result = existing
+      ? await supabase.from("loans").update({
+          name: payload.name,
+          principal_amount: payload.principal_amount,
+          interest_rate_pa: payload.interest_rate_pa,
+          duration_months: payload.duration_months,
+          start_date: payload.start_date,
+          payment_day_of_month: payload.payment_day_of_month,
+          monthly_amortization: payload.monthly_amortization,
+          linked_budget_category_id: payload.linked_budget_category_id,
+          auto_sync_budget: payload.auto_sync_budget,
+          status: payload.status,
+        }).eq("id", existing.id).select("*").single()
+      : await supabase.from("loans").insert(payload).select("*").single();
+    if (result.error || !result.data) {
+      if (createdCategoryId) await supabase.from("budget_categories").delete().eq("id", createdCategoryId);
+      setError(result.error?.message ?? "The loan could not be saved.");
+      setSaving(false);
+      return;
+    }
+
+    const savedLoan = result.data;
+    const existingRows = data.loanInstallments.filter((row) => row.loan_id === savedLoan.id);
+    const paidByNumber = new Map(existingRows
+      .filter((row) => row.status === "PAID")
+      .map((row) => [row.installment_number, row]));
+    const importedPaid = Math.max(0, Math.min(
+      Number(draft.alreadyPaid) || 0,
+      Number(draft.durationMonths),
+    ));
+    const schedule = generateLoanSchedule({
+      principalAmount: payload.principal_amount,
+      interestRatePa: payload.interest_rate_pa,
+      durationMonths: payload.duration_months,
+      startDate: payload.start_date,
+      paymentDayOfMonth: payload.payment_day_of_month,
+      monthlyPayment: payload.monthly_amortization,
+    }).map((row) => {
+      const paid = paidByNumber.get(row.installment_number) ??
+        (row.installment_number <= importedPaid ? { paid_date: row.due_date } : null);
+      return {
+        ...row,
+        loan_id: savedLoan.id,
+        status: paid ? "PAID" as const : "SCHEDULED" as const,
+        paid_date: paid?.paid_date ?? null,
+        synced_to_budget: true,
+      };
+    });
+    const scheduleResult = existing
+      ? await supabase
+          .from("loan_installments")
+          .upsert(schedule, { onConflict: "loan_id,installment_number" })
+      : await supabase.from("loan_installments").insert(schedule);
+    const scheduleError = scheduleResult.error;
+    if (scheduleError) {
+      if (!existing) await supabase.from("loans").delete().eq("id", savedLoan.id);
+      if (createdCategoryId) await supabase.from("budget_categories").delete().eq("id", createdCategoryId);
+      setError(scheduleError.message);
+      setSaving(false);
+      return;
+    }
+    if (existing) {
+      const { error: trimError } = await supabase
+        .from("loan_installments")
+        .delete()
+        .eq("loan_id", existing.id)
+        .gt("installment_number", payload.duration_months);
+      if (trimError) {
+        setError(`Loan updated, but obsolete schedule rows could not be removed: ${trimError.message}`);
+        setSaving(false);
+        return;
+      }
+    }
+
+    await onRefresh();
+    setSelectedLoanId(savedLoan.id);
+    setShowForm(false);
+    setNotice(existing ? "Loan, schedule, and linked Budget Plan updated." : "Loan added, schedule generated, and Budget Plan synced.");
+    window.setTimeout(() => setNotice(""), 4000);
+    setSaving(false);
+  }
+
+  async function changeInstallment(installment: LoanInstallment, paid: boolean) {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Connect Supabase to update loan payments.");
+      return;
+    }
+    setProcessingId(installment.id);
+    setError("");
+    const { error: updateError } = await supabase
+      .from("loan_installments")
+      .update({
+        status: paid ? "PAID" : installment.due_date < currentDate ? "OVERDUE" : "SCHEDULED",
+        paid_date: paid ? currentDate : null,
+        synced_to_budget: paid,
+      })
+      .eq("id", installment.id);
+    if (updateError) setError(updateError.message);
+    else {
+      await onRefresh();
+      setNotice(paid ? "Installment marked as paid and added to budget actuals." : "Installment marked as unpaid.");
+      window.setTimeout(() => setNotice(""), 4000);
+    }
+    setProcessingId("");
+  }
+
+  async function deleteLoan(loan: Loan) {
+    if (!window.confirm(`Delete "${loan.name}" and its entire payment schedule?`)) return;
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Connect Supabase to remove loans.");
+      return;
+    }
+    setProcessingId(loan.id);
+    const { error: deleteError } = await supabase.from("loans").delete().eq("id", loan.id);
+    if (deleteError) setError(deleteError.message);
+    else {
+      await onRefresh();
+      setSelectedLoanId("");
+    }
+    setProcessingId("");
+  }
+
+  const selectedSummary = selectedLoan
+    ? loanSummary(selectedLoan, data.loanInstallments, currentDate)
+    : null;
+
+  return <div className="loan-management">
+    <div className="loan-breadcrumb">Workspace &gt; Budget &gt; Loan Management</div>
+    <div className="page-heading loan-heading">
+      <div><h1>Loan Management</h1><p>Track, schedule, and allocate recurring loan payments directly into your monthly budget.</p></div>
+      <button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={16} /> Add Loan</button>
+    </div>
+    {previewMode && <div className="budget-info">Sign in to add loans and sync recurring obligations.</div>}
+    {(error || notice) && <div className={error ? "budget-error" : "budget-notice"} role={error ? "alert" : "status"}>{notice || error}{error && <button className="icon-button" aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button>}</div>}
+
+    {loans.length ? <div className="loan-card-grid">
+      {loans.map((loan) => {
+        const summary = loanSummary(loan, data.loanInstallments, currentDate);
+        const linkedCategory = data.categories.find((category) => category.id === loan.linked_budget_category_id);
+        return <article
+          key={loan.id}
+          className={`loan-summary-card${selectedLoan?.id === loan.id ? " selected" : ""}`}
+          role="button"
+          tabIndex={0}
+          onClick={() => { setSelectedLoanId(loan.id); setPage(0); }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setSelectedLoanId(loan.id);
+              setPage(0);
+            }
+          }}
+        >
+          <div className="loan-card-heading"><div><strong>{loan.name}</strong><small>{loan.status === "ACTIVE" ? "Active loan" : loan.status.toLocaleLowerCase().replace("_", " ")}</small></div><span>{loan.duration_months} months</span></div>
+          <div className="loan-card-metrics">
+            <span>Loan Amount <b>{money(Number(loan.principal_amount), currency)}</b></span>
+            <span>Duration <b>{loan.duration_months} Months <small>({summary.paidCount} of {loan.duration_months} paid)</small></b></span>
+            <span>Remaining <b>{money(summary.remaining, currency)}</b></span>
+            <span>Interest Rate <b>{Number(loan.interest_rate_pa).toFixed(2)}% p.a.</b></span>
+            <span>Monthly Payment <b>{money(Number(loan.monthly_amortization), currency)}</b></span>
+            <span>Next Due <b>{dateLabel(summary.nextDueDate)}</b></span>
+          </div>
+          <div className="loan-link-row">
+            <Link2 size={13} />
+            <span>{linkedCategory ? `Linked to Budget: ${linkedCategory.name}` : "Not linked to a budget category"}{linkedCategory && ` (Allocated ${money(Number(loan.monthly_amortization), currency)})`}</span>
+          </div>
+          <div className="loan-progress-row"><span><i style={{ width: `${summary.progress}%` }} /></span><small>{Math.round(summary.progress)}% completed</small></div>
+          <div className="loan-card-footer">
+            <span className={loan.auto_sync_budget && linkedCategory ? "loan-sync-status" : "loan-sync-status muted"}>{loan.auto_sync_budget && linkedCategory ? <><Check size={12} /> Synced to Monthly Plan</> : "Sync disabled"}</span>
+            <span className="loan-card-actions">
+              <button className="icon-button" type="button" disabled={previewMode || processingId === loan.id} aria-label={`Edit ${loan.name}`} onClick={(event) => { event.stopPropagation(); openForm(loan); }}><PencilLine size={14} /></button>
+              <button className="icon-button danger-text" type="button" disabled={previewMode || processingId === loan.id} aria-label={`Delete ${loan.name}`} onClick={(event) => { event.stopPropagation(); void deleteLoan(loan); }}><Trash2 size={14} /></button>
+            </span>
+          </div>
+        </article>;
+      })}
+    </div> : <section className="panel loan-empty"><CircleDollarSign size={30} /><h2>No loans yet</h2><p>Add an active loan to generate its payment timeline and sync recurring obligations into the selected Budget Plan.</p><button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={15} /> Add your first loan</button></section>}
+
+    {selectedLoan && selectedSummary && <section className="panel loan-schedule-panel">
+      <div className="panel-heading"><div><div className="section-title"><CircleDollarSign size={18} /><h2>{selectedLoan.name} — Loan Details &amp; Schedule</h2></div><p>Recurring schedule and payment timeline</p></div></div>
+      <div className="loan-summary-strip">
+        <span>Loan Amount <strong>{money(Number(selectedLoan.principal_amount), currency)}</strong></span>
+        <span>Duration <strong>{selectedLoan.duration_months} Months</strong></span>
+        <span>Start Date | End Date <strong>{shortDate(selectedLoan.start_date)} | {shortDate(selectedSchedule.at(-1)?.due_date ?? "")}</strong></span>
+        <span>Monthly Installment <strong>{money(Number(selectedLoan.monthly_amortization), currency)}</strong></span>
+        <span>Total Paid <strong>{money(selectedSummary.totalPaid, currency)}</strong></span>
+        <span>Remaining <strong>{money(selectedSummary.remaining, currency)}</strong></span>
+      </div>
+      <div className="loan-schedule-wrap"><table className="loan-schedule-table">
+        <thead><tr><th>Payment Date</th><th>Installment #</th><th>Payment Amount</th><th>Budget Status</th><th>Action</th></tr></thead>
+        <tbody>{pageRows.map((installment) => {
+          const displayStatus = installmentDisplayStatus(installment, currentDate);
+          const label = statusLabel(installment, currentDate);
+          return <tr key={installment.id}>
+            <td data-label="Payment Date">{dateLabel(installment.due_date)}</td>
+            <td data-label="Installment #">#{installment.installment_number} / {selectedLoan.duration_months}</td>
+            <td data-label="Payment Amount">{money(Number(installment.payment_amount), currency)}</td>
+            <td data-label="Budget Status"><span className={`loan-status ${displayStatus.toLocaleLowerCase()}`}>{displayStatus === "PAID" ? <Check size={11} /> : <i />} {label}</span></td>
+            <td data-label="Action">{displayStatus === "PAID"
+              ? <button className="text-button" disabled={processingId === installment.id || previewMode} onClick={() => void changeInstallment(installment, false)}>Mark Unpaid</button>
+              : <button className="button secondary small" disabled={processingId === installment.id || previewMode} onClick={() => void changeInstallment(installment, true)}>{processingId === installment.id ? "Updating…" : "Mark as Paid"}</button>}
+            </td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+      <div className="loan-schedule-pagination">
+        {!showEntire && <div><button className="icon-button" aria-label="Previous schedule page" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}><ChevronLeft size={14} /></button><span>{page + 1} of {pageCount}</span><button className="icon-button" aria-label="Next schedule page" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}><ChevronRight size={14} /></button></div>}
+        <button className="text-button" onClick={() => { setShowEntire((current) => !current); setPage(0); }}>{showEntire ? "Show 6 installments" : `View entire ${selectedLoan.duration_months}-month schedule`}</button>
+      </div>
+    </section>}
+
+    <aside className="loan-budget-banner">
+      <RefreshCw size={18} />
+      <div><strong>Budget Allocation Status</strong><p>{money(totalObligations, currency)} total monthly loan obligations automatically included in Budget Module. All linked payments are mapped to monthly allocations.</p></div>
+    </aside>
+    <span className="sr-only">Loan budget selected month: {selectedMonth}</span>
+
+    {showForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowForm(false); }}>
+      <section className="modal-card loan-modal" role="dialog" aria-modal="true" aria-labelledby="loan-form-title">
+        <div className="modal-heading"><div><h2 id="loan-form-title">{draft.id ? "Edit loan" : "Add loan"}</h2><p>The recurring schedule will be generated from these terms.</p></div><button className="icon-button" disabled={saving} onClick={() => setShowForm(false)} aria-label="Close"><X size={18} /></button></div>
+        <form className="form-stack" onSubmit={(event) => void saveLoan(event)}>
+          <label className="form-field">Loan Name<input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="e.g. MG ZS Car Loan" /></label>
+          <div className="form-grid">
+            <label className="form-field">Principal Loan Amount ({currency})<input required type="number" min="0.01" step="0.01" value={draft.principalAmount} onChange={(event) => { const next = { ...draft, principalAmount: event.target.value }; setDraft({ ...next, monthlyPayment: calculatedPayment(next).toString() }); }} /></label>
+            <label className="form-field">Interest Rate (% p.a.)<input type="number" min="0" max="100" step="0.01" value={draft.interestRatePa} onChange={(event) => { const next = { ...draft, interestRatePa: event.target.value }; setDraft({ ...next, monthlyPayment: calculatedPayment(next).toString() }); }} /></label>
+            <label className="form-field">Duration (Months)<input required type="number" min="1" max="600" value={draft.durationMonths} onChange={(event) => { const next = { ...draft, durationMonths: event.target.value }; setDraft({ ...next, monthlyPayment: calculatedPayment(next).toString() }); }} /></label>
+            <label className="form-field">Start Date<input required type="date" value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} /></label>
+            <label className="form-field">Payment Day of Month<input required type="number" min="1" max="31" value={draft.paymentDayOfMonth} onChange={(event) => setDraft({ ...draft, paymentDayOfMonth: event.target.value })} /></label>
+            <label className="form-field">Monthly Amortization ({currency})<input required type="number" min="0.01" step="0.01" value={draft.monthlyPayment} onChange={(event) => setDraft({ ...draft, monthlyPayment: event.target.value })} /><small>Auto-calculated and editable.</small></label>
+          </div>
+          {!draft.id && <label className="form-field">Installments already paid<input type="number" min="0" max={draft.durationMonths} step="1" value={draft.alreadyPaid} onChange={(event) => setDraft({ ...draft, alreadyPaid: event.target.value })} /><small>Use this for an existing loan imported mid-term.</small></label>}
+          <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoCreateCategory} onChange={(event) => setDraft({ ...draft, autoCreateCategory: event.target.checked, linkedCategoryId: event.target.checked ? "" : draft.linkedCategoryId })} /> Auto-create a Budget Plan category</label>
+          {!draft.autoCreateCategory && <label className="form-field">Linked Budget Category<select value={draft.linkedCategoryId} onChange={(event) => setDraft({ ...draft, linkedCategoryId: event.target.value })}><option value="">Not linked</option>{data.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
+          <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoSyncBudget} onChange={(event) => setDraft({ ...draft, autoSyncBudget: event.target.checked })} /> Automatically sync monthly installment to Budget Plan allocation</label>
+          <label className="form-field">Loan Status<select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as Loan["status"] })}><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="PAID_OFF">Paid off</option></select></label>
+          {error && <p className="budget-inline-error" role="alert">{error}</p>}
+          <div className="modal-actions"><button type="button" className="button secondary" disabled={saving} onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : draft.id ? "Save changes" : "Add loan"}</button></div>
+        </form>
+      </section>
+    </div>}
+  </div>;
+}

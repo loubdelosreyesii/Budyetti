@@ -32,3 +32,13 @@ Without Supabase environment variables, the dashboard opens in preview mode. Gro
 ## Validation
 
 Run `npm run lint`, `npm test`, and `npm run build`.
+
+To generate a clean, updated production build from a Windows terminal, run:
+
+```batch
+build-hostinger.cmd
+```
+
+The script replaces `.next`, verifies the production build, and creates `hostinger-deploy.zip` for manual upload. The archive contains the project source with `package.json` at its root and excludes generated output, dependencies, Git metadata, and `.env.local`. Configure the production environment variables in Hostinger before publishing.
+
+Dependencies are installed from `package-lock.json` automatically when `node_modules` is missing or incomplete. After changing dependencies, run `build-hostinger.cmd --install` to refresh the installation first.

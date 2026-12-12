@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/loans.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -195,6 +195,8 @@ export function Dashboard({
     subcategoryAllocations: budget.subcategoryAllocations,
     cardPayments: budget.cardPayments,
     groceryCarts: budget.groceryCarts,
+    loans: budget.loans,
+    loanInstallments: budget.loanInstallments,
   }), [
     budget.allocations,
     budget.cardAllocations,
@@ -203,6 +205,8 @@ export function Dashboard({
     budget.subcategories,
     budget.subcategoryAllocations,
     budget.groceryCarts,
+    budget.loanInstallments,
+    budget.loans,
     budget.incomeSnapshots,
     budget.incomeSources,
     budget.plans,

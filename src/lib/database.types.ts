@@ -356,6 +356,88 @@ export type Database = {
           amount: number;
         }>
       >;
+      loans: Table<
+        {
+          id: string;
+          user_id: string;
+          name: string;
+          principal_amount: number;
+          interest_rate_pa: number;
+          duration_months: number;
+          start_date: string;
+          payment_day_of_month: number;
+          monthly_amortization: number;
+          linked_budget_category_id: string | null;
+          auto_sync_budget: boolean;
+          status: "ACTIVE" | "PAID_OFF" | "PAUSED";
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          name: string;
+          principal_amount: number;
+          interest_rate_pa?: number;
+          duration_months: number;
+          start_date: string;
+          payment_day_of_month: number;
+          monthly_amortization: number;
+          linked_budget_category_id?: string | null;
+          auto_sync_budget?: boolean;
+          status?: "ACTIVE" | "PAID_OFF" | "PAUSED";
+        },
+        Partial<{
+          name: string;
+          principal_amount: number;
+          interest_rate_pa: number;
+          duration_months: number;
+          start_date: string;
+          payment_day_of_month: number;
+          monthly_amortization: number;
+          linked_budget_category_id: string | null;
+          auto_sync_budget: boolean;
+          status: "ACTIVE" | "PAID_OFF" | "PAUSED";
+        }>
+      >;
+      loan_installments: Table<
+        {
+          id: string;
+          loan_id: string;
+          installment_number: number;
+          due_date: string;
+          payment_amount: number;
+          principal_component: number;
+          interest_component: number;
+          remaining_balance: number;
+          status: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
+          paid_date: string | null;
+          synced_to_budget: boolean;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          loan_id: string;
+          installment_number: number;
+          due_date: string;
+          payment_amount: number;
+          principal_component: number;
+          interest_component: number;
+          remaining_balance: number;
+          status?: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
+          paid_date?: string | null;
+          synced_to_budget?: boolean;
+        },
+        Partial<{
+          due_date: string;
+          payment_amount: number;
+          principal_component: number;
+          interest_component: number;
+          remaining_balance: number;
+          status: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
+          paid_date: string | null;
+          synced_to_budget: boolean;
+        }>
+      >;
       card_payments: Table<
         {
           id: string;

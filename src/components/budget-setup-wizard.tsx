@@ -23,6 +23,7 @@ import {
 import type { BudgetData } from "@/lib/use-budget-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Database } from "@/lib/database.types";
+import { loanAllocationForCategory } from "@/lib/loans";
 
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 type SetupWizardProps = {
@@ -129,6 +130,8 @@ export function BudgetSetupWizard({
     ? incomeProjection.available
     : roundMoney(setupIncomeTotal(manualIncome) + carryAmount);
   const effectiveAllocations = Object.fromEntries(categoryRows.map((category) => {
+    const loanAllocation = loanAllocationForCategory(category.id, data.loans);
+    if (loanAllocation > 0) return [category.id, String(loanAllocation)];
     const children = subcategoryRows.filter((row) => row.categoryId === category.id);
     const cardChildren = category.system_key === "credit_cards" ? activeCards.map((card) => card.id) : [];
     const amount = children.length || cardChildren.length
@@ -151,9 +154,10 @@ export function BudgetSetupWizard({
     createdPlanId,
   );
   const validAllocationInputs = categoryRows.every((category) => {
+    const loanSynced = loanAllocationForCategory(category.id, data.loans) > 0;
     const children = subcategoryRows.filter((row) => row.categoryId === category.id);
     const names = children.map((row) => row.name.trim().toLocaleLowerCase());
-    return isValidAllocationInput(allocations[category.id] ?? "") &&
+    return (loanSynced || isValidAllocationInput(allocations[category.id] ?? "")) &&
       children.every((row) =>
         Boolean(row.name.trim()) &&
         isValidAllocationInput(row.allocation),
@@ -474,16 +478,17 @@ export function BudgetSetupWizard({
               const children = subcategoryRows.filter((row) => row.categoryId === category.id);
               const hasCardChildren = category.system_key === "credit_cards";
               const calculated = children.length > 0 || hasCardChildren;
+              const loanSynced = loanAllocationForCategory(category.id, data.loans) > 0;
               return <div className="budget-setup-category-group" key={category.id}>
                 <div className="budget-setup-category-row">
-                  <div><span className="budget-category-mark" style={{ color: category.color, backgroundColor: `${category.color}18` }}><Plus size={12} /></span><span><strong>{category.name}</strong>{calculated && <small>From subcategories</small>}</span></div>
-                  <div>{calculated
+                  <div><span className="budget-category-mark" style={{ color: category.color, backgroundColor: `${category.color}18` }}><Plus size={12} /></span><span><strong>{category.name}</strong>{calculated && !loanSynced && <small>From subcategories</small>}{loanSynced && <small>Synced from Loans</small>}</span></div>
+                  <div>{calculated || loanSynced
                     ? <span className="budget-calculated-value">{money(Number(effectiveAllocations[category.id]) || 0, currency)}</span>
                     : <input aria-label={`Allocation for ${category.name}`} type="number" min="0" step="0.01" inputMode="decimal" value={allocations[category.id] ?? "0"} onChange={(event) => {
                         if (isValidAllocationInput(event.target.value)) setAllocations((current) => ({ ...current, [category.id]: event.target.value }));
                       }} />}
                   </div>
-                  <button className="icon-button danger-text" type="button" aria-label={`Remove ${category.name} from this budget`} onClick={() => setCategoryRows((current) => current.filter((row) => row.id !== category.id))}><Trash2 size={15} /></button>
+                  <button className="icon-button danger-text" type="button" disabled={loanSynced} aria-label={`Remove ${category.name} from this budget`} onClick={() => setCategoryRows((current) => current.filter((row) => row.id !== category.id))}><Trash2 size={15} /></button>
                 </div>
                 {calculated && <div className="budget-setup-children">
                   {hasCardChildren && activeCards.map((card) => <div className="budget-setup-child-row" key={card.id}>

@@ -11,6 +11,8 @@ const deleteFixMigration = readFileSync("supabase/migrations/202612080004_budget
 const removeDeleteGuardMigration = readFileSync("supabase/migrations/202612080005_remove_system_category_delete_guard.sql", "utf8");
 const periodMigration = readFileSync("supabase/migrations/202612120001_budget_period_setup.sql", "utf8");
 const nearLimitMigration = readFileSync("supabase/migrations/202612120002_budget_near_limit_setting.sql", "utf8");
+const loanMigration = readFileSync("supabase/migrations/202612120003_loan_management.sql", "utf8");
+const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
 
@@ -30,17 +32,21 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /disabled=\{processing\}/);
   assert.doesNotMatch(component, /Remove the \$\{categoryKind\} category/);
   assert.doesNotMatch(component, /window\.confirm\(`Delete all/);
+  assert.match(component, /aria-label=\{`Remove \$\{source\.name\}`\}/);
+  assert.doesNotMatch(component, /onClick=\{\(\) => void deleteIncome\(source\)\}>Remove<\/button>/);
   assert.match(component, /Actual Spent/);
   assert.match(component, /Synced from Cards/);
   assert.match(component, /Credit card actuals update automatically from payments dated within the selected budget period\./);
+  assert.doesNotMatch(component, /Credit card budget monitoring/);
+  assert.doesNotMatch(styles, /budget-card-monitor/);
   assert.match(component, /budyetti:budget-actuals:/);
-  assert.match(component, /saveActualAllocation\(subcategory\.id\)/);
+  assert.doesNotMatch(component, /saveActualAllocation/);
   assert.match(component, /updateCategoryActualSpent\(category\.id, event\.target\.value\)/);
   assert.match(component, /canEditCategoryActual = !hasSubcategories/);
   assert.match(component, /From subcategories/);
   assert.match(component, /budget-calculated-value/);
   assert.match(component, /calculatedFromSubcategories && <span className="budget-subcategory-badge">/);
-  assert.match(component, /calculatedFromSubcategories\s+\? <span className="budget-calculated-value">/);
+  assert.match(component, /calculatedFromSubcategories && !loanSynced\s+\? <span className="budget-calculated-value">/);
   assert.match(component, /additionalChildAllocations: category\.system_key === "credit_cards"\s+\? activeCards\.map/);
   assert.match(component, /additionalChildActualAllocations: syncedCardActuals/);
   assert.match(component, /Edit subcategory amounts to update the \{category\.name\} totals\./);
@@ -64,6 +70,7 @@ test("category budget includes stacked mobile cards and visible save state", () 
   assert.match(styles, /budget-subcategory-row/);
   assert.match(styles, /budget-subcategory-badge/);
   assert.match(styles, /budget-calculated-value/);
+  assert.match(styles, /\.budget-subcategory-summary td > \.text-button \{ display: inline-flex; align-items: center;/);
   assert.match(styles, /budget-active-toggle input\[type="checkbox"\] \{ width: 15px; min-width: 15px; height: 15px; margin: 0; padding: 0;/);
   assert.match(styles, /min-height: 44px/);
   assert.match(component, /Unsaved Changes/);
@@ -180,6 +187,11 @@ test("Category Budget uses Actual Spent and configured remaining-percent statuse
   assert.match(component, /Use allocation/);
   assert.match(component, /Set actual spent equal to allocation for \$\{category\.name\}/);
   assert.match(component, /setActualFromAllocation\(category\.id, amount\)/);
+  assert.match(component, /Set actual spent equal to allocation for \$\{subcategory\.name\}/);
+  assert.match(component, /setActualFromAllocation\(subcategory\.id, Number\(subcategory\.allocation\) \|\| 0\)/);
+  assert.doesNotMatch(component, /Edit \$\{subcategory\.name\} actual spent/);
+  assert.match(component, /value=\{actualAllocationDraft\[subcategory\.id\] \?\? "0"\}/);
+  assert.match(component, /onChange=\{\(event\) => updateCategoryActualSpent\(subcategory\.id, event\.target\.value\)\}/);
   assert.match(component, /Actual spent updated to allocation/);
   assert.doesNotMatch(component, /Actual Spent.*!hasSubcategories && !autoTracked/);
   assert.match(component, /hasInvalidActualSpending/);
@@ -204,5 +216,25 @@ test("Income vs Budget uses the same authoritative category actual-spending roll
   assert.match(component, /actual: modalCategoryRow\?\.actual \?\? modalActualSpendingTotal/);
   assert.match(component, /modalDisplayIncome - modalActualSpendingTotal/);
   assert.match(component, /value=\{money\(actualSpendingTotal/);
+});
+
+test("loan management is integrated into Budget with synced schedule controls", () => {
+  assert.match(component, /Loan Management/);
+  assert.match(component, /<LoanManagement/);
+  assert.match(component, /Synced from Loans/);
+  assert.match(component, /loanAllocationForCategory/);
+  assert.match(component, /loanActualForCategoryMonth/);
+  assert.match(loanManagement, /Add Loan/);
+  assert.match(loanManagement, /Recurring schedule and payment timeline/);
+  assert.match(loanManagement, /View entire \$\{selectedLoan\.duration_months\}-month schedule/);
+  assert.match(loanManagement, /Automatically sync monthly installment/);
+  assert.match(loanManagement, /Mark as Paid/);
+  assert.doesNotMatch(loanManagement, /Principal.*Interest/);
+  assert.match(styles, /loan-card-grid/);
+  assert.match(styles, /loan-summary-card\.selected \{ border: 2px solid #16a34a/);
+  assert.match(loanMigration, /create table public\.loans/);
+  assert.match(loanMigration, /create table public\.loan_installments/);
+  assert.match(loanMigration, /loans_sync_budget_allocations/);
+  assert.match(loanMigration, /enable row level security/);
   assert.match(component, /aria-label=\{comparisonRows\.map/);
 });
