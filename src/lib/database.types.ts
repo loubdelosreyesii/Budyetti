@@ -95,6 +95,35 @@ export type Database = {
           in_cart: boolean;
         }>
       >;
+      grocery_share_sessions: Table<
+        {
+          id: string;
+          grocery_cart_id: string;
+          owner_user_id: string;
+          access_code: string;
+          max_coauthors: number;
+          duration_minutes: number;
+          expires_at: string;
+          is_active: boolean;
+          created_at: string;
+        },
+        never,
+        never
+      >;
+      grocery_coauthor_sessions: Table<
+        {
+          id: string;
+          share_session_id: string;
+          display_name: string;
+          session_token: string;
+          status: "ONLINE" | "EDITING" | "DISCONNECTED";
+          active_item_id: string | null;
+          joined_at: string;
+          last_seen_at: string;
+        },
+        never,
+        never
+      >;
       budget_income_sources: Table<
         {
           id: string;
@@ -647,6 +676,21 @@ export type Database = {
         Args: { p_category_ids: string[] };
         Returns: number;
       };
+      owner_grocery_share_state: { Args: { p_cart_id: string }; Returns: Json };
+      create_grocery_share_session: {
+        Args: { p_cart_id: string; p_duration_minutes: number; p_max_coauthors: number };
+        Returns: Json;
+      };
+      update_grocery_share_session: {
+        Args: { p_cart_id: string; p_duration_minutes: number; p_max_coauthors: number };
+        Returns: Json;
+      };
+      regenerate_grocery_share_code: { Args: { p_cart_id: string }; Returns: Json };
+      remove_grocery_coauthor: { Args: { p_cart_id: string; p_coauthor_id: string }; Returns: Json };
+      join_grocery_share: { Args: { p_access_code: string; p_display_name: string }; Returns: Json };
+      grocery_coauthor_state: { Args: { p_token: string }; Returns: Json };
+      mutate_grocery_coauthor_item: { Args: { p_token: string; p_action: string; p_item: Json }; Returns: Json };
+      end_grocery_coauthor_session: { Args: { p_token: string }; Returns: boolean };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

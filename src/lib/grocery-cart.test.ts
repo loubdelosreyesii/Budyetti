@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectCurrentGroceryCart } from "./grocery-cart.ts";
+import { groceryItemCategory, selectCurrentGroceryCart } from "./grocery-cart.ts";
 
 const carts = [
   {
@@ -38,4 +38,11 @@ test("prefers an in-progress cart over a completed cart covering the same date",
 test("uses a completed cart for the current period only when no in-progress cart matches", () => {
   assert.equal(selectCurrentGroceryCart(carts.slice(0, 2), "2026-12-10")?.id, "completed");
   assert.equal(selectCurrentGroceryCart(carts, "2026-12-20"), undefined);
+});
+
+test("grocery categories classify common item names for compact filters", () => {
+  assert.equal(groceryItemCategory("Bananas"), "Produce");
+  assert.equal(groceryItemCategory("Fresh milk"), "Dairy & Eggs");
+  assert.equal(groceryItemCategory("Chicken breast"), "Meat & Poultry");
+  assert.equal(groceryItemCategory("Brown rice"), "Pantry & Dry Goods");
 });

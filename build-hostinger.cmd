@@ -56,12 +56,36 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "$archive = Join-Path (Get-Location) 'hostinger-deploy.zip';" ^
   "$staging = Join-Path $env:TEMP ('budyetti-hostinger-' + [Guid]::NewGuid().ToString('N'));" ^
+  "Add-Type -AssemblyName System.IO.Compression;" ^
+  "Add-Type -AssemblyName System.IO.Compression.FileSystem;" ^
   "try {" ^
   "  New-Item -ItemType Directory -Path $staging | Out-Null;" ^
   "  $excluded = @('.git', '.next', 'node_modules', 'hostinger-deploy.zip', '.env.local');" ^
   "  Get-ChildItem -Force | Where-Object { $excluded -notcontains $_.Name } | ForEach-Object { Copy-Item $_.FullName -Destination $staging -Recurse -Force };" ^
   "  if (Test-Path $archive) { Remove-Item $archive -Force };" ^
-  "  Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $archive -Force;" ^
+  "  Get-ChildItem $staging -Filter '*.zip' -File | Remove-Item -Force;" ^
+  "  $stream = [IO.File]::Open($archive, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite);" ^
+  "  $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $false);" ^
+  "  try {" ^
+  "    $directories = @(Get-ChildItem $staging -Directory -Recurse);" ^
+  "    foreach ($directory in $directories) {" ^
+  "      $relativePath = $directory.FullName.Substring($staging.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar);" ^
+  "      $relative = $relativePath.Replace([string][IO.Path]::DirectorySeparatorChar, '/') + '/';" ^
+  "      $entry = $zip.CreateEntry($relative);" ^
+  "      $entry.ExternalAttributes = [int]([int64]0x41ed -shl 16);" ^
+  "    }" ^
+  "    foreach ($file in Get-ChildItem $staging -File -Recurse) {" ^
+  "      $relativePath = $file.FullName.Substring($staging.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar);" ^
+  "      $relative = $relativePath.Replace([string][IO.Path]::DirectorySeparatorChar, '/');" ^
+  "      $entry = $zip.CreateEntry($relative, [IO.Compression.CompressionLevel]::Optimal);" ^
+  "      $attributes = ([int64]0x81a4 -shl 16);" ^
+  "      if ($attributes -gt [int]::MaxValue) { $attributes -= 4294967296 };" ^
+  "      $entry.ExternalAttributes = [int]$attributes;" ^
+  "      $input = [IO.File]::OpenRead($file.FullName);" ^
+  "      $output = $entry.Open();" ^
+  "      try { $input.CopyTo($output) } finally { $output.Dispose(); $input.Dispose() };" ^
+  "    }" ^
+  "  } finally { $zip.Dispose(); $stream.Dispose() };" ^
   "} finally {" ^
   "  if (Test-Path $staging) { Remove-Item $staging -Recurse -Force };" ^
   "}"

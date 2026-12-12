@@ -25,6 +25,9 @@ import {
   Trash2,
   Archive,
   RefreshCw,
+  ClipboardList,
+  ReceiptText,
+  Scale,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -1093,10 +1096,39 @@ export function BudgetModule({
 
       {budgetTab === "plan" && <>
       <section className="budget-summary-grid" aria-label="Monthly budget summary">
-        <BudgetMetric label="Available Income" value={money(summary.availableIncome, actuals.currency)} />
-        <BudgetMetric label="Allocated" value={money(summary.allocated, actuals.currency)} />
-        <BudgetMetric label="Unallocated Income" value={money(summary.unallocatedIncome, actuals.currency)} over={summary.unallocatedIncome < 0} />
-        <BudgetMetric label="Actual spending" value={money(actualSpendingTotal, actuals.currency)} />
+        <BudgetMetric
+          theme="income"
+          icon={WalletCards}
+          label="Available Income"
+          value={money(summary.availableIncome, actuals.currency)}
+          badge="+100% total"
+          subtitle={`Total monthly earnings • ${planIncomeDistribution.length} ${planIncomeDistribution.length === 1 ? "source" : "sources"}`}
+        />
+        <BudgetMetric
+          theme="allocated"
+          icon={ClipboardList}
+          label="Allocated"
+          value={money(summary.allocated, actuals.currency)}
+          badge={`${allocationPercentage.toFixed(1)}% allocated`}
+          subtitle={`Planned in budget • ${allocationPercentage.toFixed(1)}% of income`}
+        />
+        <BudgetMetric
+          theme="unallocated"
+          icon={Scale}
+          label="Unallocated Income"
+          value={money(summary.unallocatedIncome, actuals.currency)}
+          badge={`${displayIncome > 0 ? Math.max(0, displayUnallocated / displayIncome * 100).toFixed(1) : "0.0"}% unallocated`}
+          subtitle={`Unassigned funds • ${displayIncome > 0 ? Math.max(0, displayUnallocated / displayIncome * 100).toFixed(1) : "0.0"}% left to plan`}
+          over={summary.unallocatedIncome < 0}
+        />
+        <BudgetMetric
+          theme="spending"
+          icon={ReceiptText}
+          label="Actual spending"
+          value={money(actualSpendingTotal, actuals.currency)}
+          badge={`${allocationTotal > 0 ? actualSpendingTotal / allocationTotal * 100 > 999 ? "999+" : (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% spent`}
+          subtitle={`Recorded expenses • ${allocationTotal > 0 ? (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% of allocated`}
+        />
       </section>
 
       <section className="budget-charts-grid" aria-label="Budget charts">
@@ -2023,8 +2055,31 @@ function ExpandedBudgetChartDialog({
   </div>;
 }
 
-function BudgetMetric({ label, value, over = false }: { label: string; value: string; over?: boolean }) {
-  return <article className="panel budget-metric"><span>{label}</span><strong className={over ? "budget-over-limit" : undefined}>{value}</strong></article>;
+function BudgetMetric({
+  theme,
+  icon: Icon,
+  label,
+  value,
+  badge,
+  subtitle,
+  over = false,
+}: {
+  theme: "income" | "allocated" | "unallocated" | "spending";
+  icon: typeof WalletCards;
+  label: string;
+  value: string;
+  badge: string;
+  subtitle: string;
+  over?: boolean;
+}) {
+  return <article className={`panel budget-metric ${theme}`}>
+    <div className="budget-metric-heading">
+      <span className="budget-metric-label"><i><Icon size={18} /></i>{label}</span>
+      <span className="budget-metric-badge">{badge}</span>
+    </div>
+    <strong className={over ? "budget-over-limit" : undefined}>{value}</strong>
+    <small>{subtitle}</small>
+  </article>;
 }
 
 function ChartCard({ title, empty, children, onExpand }: { title: string; empty: boolean; children: React.ReactNode; onExpand: (trigger: HTMLButtonElement) => void }) {

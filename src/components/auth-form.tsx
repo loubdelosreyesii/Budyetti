@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Leaf, LockKeyhole, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Leaf, LockKeyhole, Mail, Ticket } from "lucide-react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
@@ -192,6 +192,12 @@ export function AuthForm({ initialError }: AuthFormProps) {
             {mode === "sign-in" ? "Create account" : "Sign in"}
           </button>
         </div>
+        {mode === "sign-in" && <div className="coauthor-login-entry">
+          <span>or</span>
+          <p>Have an invite code from a list owner?</p>
+          <Link className="button secondary full-width" href="/auth/co-author"><Ticket size={16} /> Join as Grocery Co-author <ArrowRight size={15} /></Link>
+          <small>Temporary view &amp; edit access to Grocery Items only</small>
+        </div>}
         <p className="privacy-note"><LockKeyhole size={14} /> Your account. Only you can access your records.</p>
       </section>
     </main>

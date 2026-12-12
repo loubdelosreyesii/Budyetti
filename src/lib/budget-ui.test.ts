@@ -73,6 +73,18 @@ test("category budget includes stacked mobile cards and visible save state", () 
   assert.match(styles, /\.budget-subcategory-summary td > \.text-button \{ display: inline-flex; align-items: center;/);
   assert.match(styles, /budget-active-toggle input\[type="checkbox"\] \{ width: 15px; min-width: 15px; height: 15px; margin: 0; padding: 0;/);
   assert.match(styles, /min-height: 44px/);
+  assert.match(styles, /\.budget-summary-grid \{ display: grid; grid-template-columns: repeat\(4,minmax\(0,1fr\)\); gap: 16px;/);
+  assert.match(styles, /\.budget-metric\.income/);
+  assert.match(styles, /\.budget-metric\.allocated/);
+  assert.match(styles, /\.budget-metric\.unallocated/);
+  assert.match(styles, /\.budget-metric\.spending/);
+  assert.match(styles, /@media \(max-width: 520px\)/);
+  assert.match(styles, /\.budget-summary-grid \{ grid-template-columns: 1fr; \}/);
+  assert.match(component, /budget-metric-heading/);
+  assert.match(component, /Total monthly earnings/);
+  assert.match(component, /Planned in budget/);
+  assert.match(component, /Unassigned funds/);
+  assert.match(component, /Recorded expenses/);
   assert.match(component, /Unsaved Changes/);
   assert.match(component, /Discard Changes/);
   assert.match(component, /Save Monthly Plan/);

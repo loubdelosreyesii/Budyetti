@@ -21,12 +21,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { groceryPurchasePreview } from "@/lib/budget";
 import type { Database } from "@/lib/database.types";
-import { selectCurrentGroceryCart } from "@/lib/grocery-cart";
+import { groceryItemCategory, selectCurrentGroceryCart, type GroceryItemCategory } from "@/lib/grocery-cart";
 import {
   normalizeGroceryRows,
   parseGroceryCsv,
   type GroceryImportRow,
 } from "@/lib/grocery-import";
+import { GroceryShareControl } from "@/components/grocery-share-drawer";
+import type { GroceryCoauthor } from "@/lib/grocery-sharing";
 
 type Cart = Database["public"]["Tables"]["grocery_carts"]["Row"];
 type Item = Database["public"]["Tables"]["grocery_items"]["Row"];
@@ -219,6 +221,8 @@ export function GroceryModule({
   const [compareView, setCompareView] = useState<"cart" | "monthly">("cart");
   const [compareItemName, setCompareItemName] = useState("");
   const [itemSearch, setItemSearch] = useState("");
+  const [itemFilter, setItemFilter] = useState<"All" | "In Cart" | "Pending" | GroceryItemCategory>("All");
+  const [shareCoauthors, setShareCoauthors] = useState<GroceryCoauthor[]>([]);
   const importFileInput = useRef<HTMLInputElement>(null);
   const masterItemCheckbox = useRef<HTMLInputElement>(null);
 
@@ -284,6 +288,39 @@ export function GroceryModule({
     () => (activeCart ? items.filter((item) => item.cart_id === activeCart.id) : []),
     [activeCart, items],
   );
+  useEffect(() => {
+    if (previewMode || !activeCart || screen !== "manage") return;
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+    const refreshItems = async () => {
+      const { data, error: refreshError } = await supabase
+        .from("grocery_items")
+        .select("*")
+        .eq("cart_id", activeCart.id)
+        .order("created_at");
+      if (!refreshError) {
+        setItems((current) => [
+          ...current.filter((item) => item.cart_id !== activeCart.id),
+          ...(data ?? []),
+        ]);
+      }
+    };
+    const channel = supabase.channel(`grocery-items-${activeCart.id}`)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "grocery_items",
+        filter: `cart_id=eq.${activeCart.id}`,
+      }, () => void refreshItems())
+      .subscribe();
+    const initialRefresh = window.setTimeout(() => void refreshItems(), 0);
+    const fallbackRefresh = window.setInterval(() => void refreshItems(), 2500);
+    return () => {
+      window.clearTimeout(initialRefresh);
+      window.clearInterval(fallbackRefresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [activeCart, previewMode, screen]);
   const totals = useMemo(() => summarizeItems(activeItems), [activeItems]);
   const currentItems = useMemo(
     () => (currentCart ? items.filter((item) => item.cart_id === currentCart.id) : []),
@@ -336,7 +373,11 @@ export function GroceryModule({
   );
   const selectableCompareItems = [...new Set(compareItems.map((item) => item.name))].sort();
   const filteredActiveItems = activeItems.filter((item) =>
-    item.name.toLowerCase().includes(itemSearch.toLowerCase()),
+    item.name.toLowerCase().includes(itemSearch.toLowerCase()) &&
+    (itemFilter === "All" ||
+      itemFilter === "In Cart" && item.in_cart ||
+      itemFilter === "Pending" && !item.in_cart ||
+      groceryItemCategory(item.name) === itemFilter),
   );
   const selectedActiveItemIds = activeItems
     .filter((item) => selectedItemIds.includes(item.id))
@@ -1249,7 +1290,12 @@ export function GroceryModule({
       {screen === "manage" && activeCart && <div className="grocery-manage-page">
         <div className="grocery-back-row"><button className="text-button" onClick={() => setScreen("overview")}><ArrowLeft size={15} /> Groceries</button></div>
         <div className="page-heading grocery-manage-heading"><div><h1>{activeCart.name}</h1><p>{periodLabel(activeCart)} <span className="grocery-status">{activeCart.status === "completed" ? "Completed" : "In Progress"}</span></p></div><span className="grocery-manage-total">{money(totals.total, activeCart.currency)}</span></div>
-        <div className="grocery-toolbar"><label className="search-field"><Search size={16} /><input value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label><div><button className="button secondary small" onClick={() => openReuse()}><Copy size={14} /> Reuse previous items</button><button className="button secondary small" onClick={() => { setShowImportDialog(true); setError(""); setImportError(""); }}><Upload size={14} /> Import items</button><button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button></div></div>
+        <div className="grocery-toolbar"><label className="search-field"><Search size={16} /><input value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label><div><button className="button secondary small" onClick={() => openReuse()}><Copy size={14} /> Reuse previous items</button><button className="button secondary small" onClick={() => { setShowImportDialog(true); setError(""); setImportError(""); }}><Upload size={14} /> Import items</button><button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button><GroceryShareControl cartId={activeCart.id} cartName={activeCart.name} disabled={previewMode || activeCart.status !== "in_progress"} onCoauthorsChange={setShareCoauthors} /></div></div>
+        <div className="grocery-filter-strip" aria-label="Filter grocery items">
+          {(["All", "Produce", "Pantry & Dry Goods", "Dairy & Eggs", "Meat & Poultry", "In Cart", "Pending"] as const).map((filter) =>
+            <button type="button" key={filter} className={itemFilter === filter ? "active" : ""} onClick={() => setItemFilter(filter)}>{filter}</button>,
+          )}
+        </div>
         <div className="grocery-manage-actions"><button className="button secondary small" onClick={beginEditCart}><PencilLine size={14} /> Edit cart details</button></div>
         {showCartEditor && <form className="panel grocery-create-panel" onSubmit={(event) => void saveCartDetails(event)}>
           <div className="panel-heading"><div><div className="section-title"><PencilLine size={17} /><h2>Edit cart details</h2></div><p>Update the name, schedule, date range, and currency.</p></div></div>
@@ -1272,21 +1318,29 @@ export function GroceryModule({
           </div>
         </div>
         <section className="panel grocery-items-panel">
-          {filteredActiveItems.length ? <div className="grocery-table-wrap"><table className="grocery-table"><thead><tr><th aria-label="Selection"></th><th>Item</th><th>Qty</th><th>Unit price</th><th>Subtotal</th><th>In cart</th><th>Actions</th></tr></thead><tbody>
+          {filteredActiveItems.length ? <div className="grocery-table-wrap"><table className="grocery-table"><thead><tr><th aria-label="Selection"></th><th>Item</th><th>Category</th><th>Qty</th><th>Unit price</th><th>Subtotal</th><th>In cart</th><th>Actions</th></tr></thead><tbody>
             {filteredActiveItems.map((item) => {
               const unitPrice = Number(item.unit_price);
               const subtotal = Number(item.quantity) * unitPrice;
               const priceUnit = item.unit.trim().toLowerCase() === "kg" ? ` / ${item.unit}` : " each";
+              const category = groceryItemCategory(item.name);
+              const editor = shareCoauthors.find((coauthor) =>
+                coauthor.active_item_id === item.id &&
+                coauthor.status === "EDITING",
+              );
               return <tr key={item.id} className={item.in_cart ? "purchased-row" : ""}>
                 <td data-label="Select"><input type="checkbox" aria-label={`Select ${item.name}`} checked={selectedActiveItemIds.includes(item.id)} onChange={(event) => setSelectedItemIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} /></td>
                 <td data-label="Item">
                   <strong title={item.name}>{item.name}</strong>
+                  {editor && <span className="grocery-row-presence">{editor.display_name} is editing…</span>}
                   <span className="grocery-item-mobile-details">
                     <span>{item.quantity} {item.unit}</span>
                     <span aria-hidden="true">•</span>
                     <span>{money(unitPrice, activeCart.currency)}{priceUnit}</span>
+                    <span className={`grocery-item-state ${item.in_cart ? "in-cart" : "pending"}`}>{item.in_cart ? "In Cart" : "Pending"}</span>
                   </span>
                 </td>
+                <td data-label="Category"><span className={`grocery-category-pill ${category.toLocaleLowerCase().replaceAll(/[^a-z]/g, "-")}`}>{category}</span></td>
                 <td data-label="Qty">{item.quantity} {item.unit}</td>
                 <td data-label="Unit price">{money(unitPrice, activeCart.currency)}</td>
                 <td data-label="Subtotal"><strong>{money(subtotal, activeCart.currency)}</strong></td>
@@ -1308,10 +1362,10 @@ export function GroceryModule({
               </tr>;
             })}
           </tbody></table></div> : <div className="grocery-items-empty"><span className="grocery-empty-icon"><ShoppingBasket size={20} /></span><strong>{itemSearch ? "No matching items" : "No grocery items found"}</strong><p>{itemSearch ? "Try another search." : "Start adding items to your grocery cart."}</p>{!itemSearch && <button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button>}</div>}
-          <div className="grocery-summary-footer"><span><small>Unique items</small><strong>{totals.unique}</strong></span><span><small>Total units</small><strong>{totals.units}</strong></span><span><small>Cart total</small><strong>{money(totals.total, activeCart.currency)}</strong></span></div>
+          <div className="grocery-summary-footer"><span><small>Unique items</small><strong>{totals.unique}</strong></span><span><small>Total units</small><strong>{totals.units}</strong></span><span><small>In cart</small><strong>{totals.inCart}</strong></span><span><small>Pending</small><strong>{Math.max(0, totals.unique - totals.inCart)}</strong></span><span><small>Cart total</small><strong>{money(totals.total, activeCart.currency)}</strong></span></div>
         </section>
         {displayedBudget?.configured && activeCart.currency !== displayedBudget.currency && <p className="currency-note">This cart uses {activeCart.currency}; it will be reported separately and will not be converted into the {displayedBudget.currency} Grocery Budget.</p>}
-        <div className="grocery-manage-actions"><button className="button secondary" onClick={() => void saveChanges()} disabled={saving}>{saving ? "Refreshing…" : "Refresh cart"}</button>{activeCart.status === "in_progress" && <button className="button primary" onClick={() => void completeCart()} disabled={saving}>{saving ? "Saving…" : "Complete cart"}</button>}</div>
+        <div className="grocery-manage-actions"><span className="grocery-mobile-cart-total"><small>Cart total • {totals.unique} items</small><strong>{money(totals.total, activeCart.currency)}</strong></span><button className="button secondary" onClick={() => void saveChanges()} disabled={saving}>{saving ? "Refreshing…" : "Refresh cart"}</button>{activeCart.status === "in_progress" && <button className="button primary" onClick={() => void completeCart()} disabled={saving}>{saving ? "Saving…" : "Complete cart"}</button>}</div>
       </div>}
 
       {screen === "reuse" && <>

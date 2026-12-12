@@ -4,8 +4,21 @@ import {
   hasSupabaseSessionCookie,
 } from "@/lib/supabase/auth-context";
 import { resolveSupabaseConfiguration } from "@/lib/supabase/config";
+import { groceryShareCartCookie, groceryShareTokenCookie } from "@/lib/grocery-sharing";
 
 export function proxy(request: NextRequest) {
+  const guestToken = request.cookies.get(groceryShareTokenCookie)?.value;
+  const guestCartId = request.cookies.get(groceryShareCartCookie)?.value;
+  const pathname = request.nextUrl.pathname;
+  const guestRoute = pathname.startsWith("/shared/groceries/") ||
+    pathname === "/auth/co-author" ||
+    pathname.startsWith("/login/co-author") ||
+    pathname.startsWith("/api/grocery-share");
+  if (guestToken && guestCartId && !guestRoute) {
+    const destination = new URL(`/shared/groceries/${guestCartId}`, request.url);
+    return NextResponse.redirect(destination);
+  }
+
   const configuration = resolveSupabaseConfiguration();
   if (configuration.status !== "configured") return NextResponse.next({ request });
 
