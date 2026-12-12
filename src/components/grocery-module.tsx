@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   CircleHelp,
+  ShoppingCart,
   Clock3,
   Copy,
   FileSpreadsheet,
@@ -1337,18 +1338,20 @@ export function GroceryModule({
                     <span>{item.quantity} {item.unit}</span>
                     <span aria-hidden="true">•</span>
                     <span>{money(unitPrice, activeCart.currency)}{priceUnit}</span>
-                    <span className={`grocery-item-state ${item.in_cart ? "in-cart" : "pending"}`}>{item.in_cart ? "In Cart" : "Pending"}</span>
                   </span>
                 </td>
                 <td data-label="Category"><span className={`grocery-category-pill ${category.toLocaleLowerCase().replaceAll(/[^a-z]/g, "-")}`}>{category}</span></td>
                 <td data-label="Qty">{item.quantity} {item.unit}</td>
                 <td data-label="Unit price">{money(unitPrice, activeCart.currency)}</td>
                 <td data-label="Subtotal"><strong>{money(subtotal, activeCart.currency)}</strong></td>
-                <td data-label="In cart">
-                  <label className="grocery-in-cart-toggle">
-                    <input type="checkbox" aria-label={`Mark ${item.name} in cart`} checked={item.in_cart} onChange={() => void toggleInCart(item)} />
-                  </label>
-                </td>
+                <td data-label="In cart"><button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.in_cart}
+                  className={`grocery-cart-toggle ${item.in_cart ? "checked" : ""}`}
+                  aria-label={`Mark ${item.name} ${item.in_cart ? "pending" : "in cart"}`}
+                  onClick={() => void toggleInCart(item)}
+                >{item.in_cart ? <Check size={13} /> : <ShoppingCart size={13} />}{item.in_cart ? "In Cart" : "Pending"}</button></td>
                 <td data-label="Actions">
                   <button className="icon-button" aria-label={`Edit ${item.name}`} onClick={() => beginEditItem(item)}>
                     <span className="grocery-action-label">Edit</span>

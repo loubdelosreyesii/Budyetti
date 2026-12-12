@@ -515,6 +515,12 @@ a { color: inherit; text-decoration: none; }
 .grocery-item-state { display: inline-flex; min-height: 17px; align-items: center; padding: 0 5px; border-radius: 20px; font-size: 7px; font-weight: 700; }
 .grocery-item-state.in-cart { background: #e7f6ec; color: #287344; }
 .grocery-item-state.pending { background: #fff4df; color: #a2691d; }
+.grocery-cart-toggle { display: inline-flex; min-height: 31px; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border: 1px solid #f2cb75; border-radius: 999px; background: #fffbeb; color: #92400e; box-shadow: 0 1px 2px rgba(84,57,15,.08); font-size: 8px; font-weight: 750; white-space: nowrap; transition: transform .12s, background .12s, border-color .12s; }
+.grocery-cart-toggle:hover { border-color: #eab64e; background: #fef3c7; }
+.grocery-cart-toggle:active { transform: scale(.96); }
+.grocery-cart-toggle.checked { border-color: #059669; background: #059669; color: white; }
+.grocery-cart-toggle.checked:hover { background: #047857; }
+.grocery-cart-toggle:disabled { cursor: not-allowed; opacity: .55; }
 .grocery-mobile-cart-total { display: none; }
 .grocery-table input[type="checkbox"], .grocery-select-all input, .compare-cart-select input { accent-color: var(--green); }
 .grocery-table input[type="checkbox"] { width: 14px; height: 14px; vertical-align: middle; }
@@ -723,7 +729,7 @@ a { color: inherit; text-decoration: none; }
   .grocery-table, .grocery-table tbody, .grocery-table tr, .grocery-table td { display: block; width: 100%; }
   .grocery-table thead { display: none; }
   .grocery-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) 30px; grid-template-areas: "item cart" "subtotal actions"; align-items: center; gap: 2px 6px; margin: 0; padding: 7px 3px; border: 0; border-bottom: 1px solid #f0f3f1; border-radius: 0; background: #fff; }
-  .grocery-table:not(.reuse-table) tbody tr { grid-template-columns: 22px minmax(0,1fr) 30px; grid-template-areas: "select item cart" "subtotal subtotal actions"; }
+  .grocery-table:not(.reuse-table) tbody tr { grid-template-columns: 22px minmax(0,1fr) auto auto; grid-template-areas: "select item item item" "select subtotal cart actions"; }
   .grocery-table td { display: flex; min-width: 0; min-height: 0; flex-direction: column; justify-content: center; gap: 0; padding: 0; border-bottom: 0; color: #5b6960; font-size: 9px; }
   .grocery-table td::before { color: #87938b; font-size: 8px; content: attr(data-label); }
   .grocery-table:not(.reuse-table) td[data-label="Select"] { grid-area: select; display: grid; width: 22px; min-height: 32px; place-items: center; }
@@ -740,13 +746,15 @@ a { color: inherit; text-decoration: none; }
   .grocery-table td[data-label="Qty"],
   .grocery-table td[data-label="Unit price"],
   .grocery-table td[data-label="Category"] { display: none; }
-  .grocery-table td[data-label="Subtotal"] { grid-area: subtotal; min-height: 25px; align-items: flex-start; }
+  .grocery-table td[data-label="Subtotal"] { grid-area: subtotal; min-height: 29px; align-items: flex-end; justify-content: center; }
   .grocery-table td[data-label="Subtotal"] strong { color: var(--green-dark); font-size: 11px; font-weight: 700; line-height: 14px; }
-  .grocery-table td[data-label="In cart"], .grocery-table td[data-label="In Cart"] { grid-area: cart; display: grid; width: 30px; min-height: 30px; place-items: center; justify-self: end; }
+  .grocery-table td[data-label="In cart"], .grocery-table td[data-label="In Cart"] { grid-area: cart; display: flex; width: auto; min-height: 30px; align-items: center; justify-content: flex-end; justify-self: end; }
   .grocery-in-cart-toggle { display: grid; width: 30px; height: 30px; place-items: center; cursor: pointer; }
   .grocery-table td[data-label="In cart"] input, .grocery-table td[data-label="In Cart"] input { width: 16px; height: 16px; margin: 0; }
-  .grocery-table td[data-label="Actions"] { grid-area: actions; width: auto; min-height: 28px; flex-direction: row; justify-content: flex-end; align-items: center; gap: 2px; }
+  .grocery-table td[data-label="Actions"] { grid-area: actions; width: auto; min-height: 30px; flex-direction: row; justify-content: flex-end; align-items: center; gap: 2px; padding-right: 0; }
   .grocery-table td .icon-button { display: inline-flex; width: 28px; min-width: 28px; height: 28px; align-items: center; justify-content: center; gap: 0; padding: 0; }
+  .grocery-cart-toggle { min-height: 29px; padding: 0 8px; font-size: 8px; }
+  .shared-grocery-items .grocery-table tbody tr { grid-template-columns: minmax(0,1fr) auto auto; grid-template-areas: "item item item" "subtotal cart actions"; }
   .grocery-action-label, .grocery-delete-label { display: none; }
   .grocery-action-symbol { display: inline; color: #617168; font-size: 14px; }
   .grocery-table td .icon-button svg { flex: 0 0 auto; }

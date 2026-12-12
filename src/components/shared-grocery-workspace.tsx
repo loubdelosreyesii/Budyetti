@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Search,
   ShoppingBasket,
+  ShoppingCart,
   Trash2,
   X,
 } from "lucide-react";
@@ -203,12 +204,20 @@ export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
             const ownEdit = state.coauthors.some((coauthor) => coauthor.active_item_id === item.id && coauthor.id === state.coauthor_id);
             const category = groceryItemCategory(item.name);
             return <tr key={item.id} className={item.in_cart ? "purchased-row" : ""}>
-              <td data-label="Item"><strong>{item.name}</strong>{editor && <span className="grocery-row-presence">{editor.display_name} is editing…</span>}{ownEdit && <span className="grocery-row-presence own">You are editing…</span>}<span className="grocery-item-mobile-details">{item.quantity} {item.unit} • {money(Number(item.unit_price), state.cart.currency)} each <span className={`grocery-item-state ${item.in_cart ? "in-cart" : "pending"}`}>{item.in_cart ? "In Cart" : "Pending"}</span></span></td>
+              <td data-label="Item"><strong>{item.name}</strong>{editor && <span className="grocery-row-presence">{editor.display_name} is editing…</span>}{ownEdit && <span className="grocery-row-presence own">You are editing…</span>}<span className="grocery-item-mobile-details">{item.quantity} {item.unit} • {money(Number(item.unit_price), state.cart.currency)} each</span></td>
               <td data-label="Category"><span className={`grocery-category-pill ${category.toLocaleLowerCase().replaceAll(/[^a-z]/g, "-")}`}>{category}</span></td>
               <td data-label="Qty">{item.quantity} {item.unit}</td>
               <td data-label="Unit price">{money(Number(item.unit_price), state.cart.currency)}</td>
               <td data-label="Subtotal"><strong>{money(Number(item.quantity) * Number(item.unit_price), state.cart.currency)}</strong></td>
-              <td data-label="In Cart"><label className="grocery-in-cart-toggle"><input type="checkbox" disabled={busy || expired} checked={item.in_cart} aria-label={`Mark ${item.name} in cart`} onChange={() => void mutate("toggle", { id: item.id })} /></label></td>
+              <td data-label="In Cart"><button
+                type="button"
+                role="switch"
+                aria-checked={item.in_cart}
+                className={`grocery-cart-toggle ${item.in_cart ? "checked" : ""}`}
+                disabled={busy || expired}
+                aria-label={`Mark ${item.name} ${item.in_cart ? "pending" : "in cart"}`}
+                onClick={() => void mutate("toggle", { id: item.id })}
+              >{item.in_cart ? <Check size={13} /> : <ShoppingCart size={13} />}{item.in_cart ? "In Cart" : "Pending"}</button></td>
               <td data-label="Actions">
                 <button className="icon-button" disabled={busy || expired} aria-label={`Edit ${item.name}`} onClick={() => { setDraft({ id: item.id, name: item.name, quantity: String(item.quantity), unit: item.unit, unit_price: String(item.unit_price) }); setShowEditor(true); void mutate("presence", { item_id: item.id }); }}><PencilLine size={14} /> Edit</button>
                 <button className="icon-button danger-icon" disabled={busy || expired} aria-label={`Delete ${item.name}`} onClick={() => { if (window.confirm(`Delete ${item.name}?`)) void mutate("delete", { id: item.id }, "Grocery item deleted."); }}><Trash2 size={14} /> Delete</button>

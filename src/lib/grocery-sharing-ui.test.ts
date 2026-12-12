@@ -51,4 +51,9 @@ test("owner grocery controls expose share settings and live presence", () => {
   assert.match(styles, /\.grocery-filter-strip button/);
   assert.match(styles, /\.grocery-table td\[data-label="Category"\] \{ display: none; \}/);
   assert.match(styles, /\.shared-summary-bar \{ position: sticky; bottom: 0/);
+  assert.match(grocery, /role="switch"/);
+  assert.match(shared, /role="switch"/);
+  assert.doesNotMatch(grocery, /className="grocery-in-cart-toggle"/);
+  assert.doesNotMatch(shared, /className="grocery-in-cart-toggle"/);
+  assert.match(styles, /\.grocery-cart-toggle\.checked/);
 });
