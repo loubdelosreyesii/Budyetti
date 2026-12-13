@@ -20,6 +20,7 @@ import {
   X,
   Check,
   ChevronDown,
+  ChevronUp,
   ChevronRight,
   Maximize2,
   Trash2,
@@ -1470,7 +1471,7 @@ export function BudgetModule({
                     const categorySplit = effectiveSplitDraft[`category:${category.id}`] ?? allocationSplitFor(amount);
                     return (
                     <Fragment key={category.id}>
-                      <tr className={`budget-category-row-card${openSplitDetails.has(category.id) ? " splits-open" : ""}`}>
+                      <tr className={`budget-category-row-card${expandedCategories.has(category.id) ? " is-expanded" : ""}${openSplitDetails.has(category.id) ? " splits-open" : ""}`}>
                         <td data-label="Category" className={`budget-category-cell${hasSubcategories ? " expandable" : ""}`} onClick={(event) => handleCategoryDoubleTap(category.id, hasSubcategories, event)}>
                           <div className="budget-health-category">
                             <span className="budget-category-mark" style={{ color: category.color, backgroundColor: `${category.color}18` }}><IconForCategory name={category.icon} /></span>
@@ -1547,7 +1548,7 @@ export function BudgetModule({
                           <button className="icon-button danger-text" disabled={previewMode} type="button" aria-label={`Delete ${category.name}`} title={`Delete ${category.name}`} onClick={(event) => { categoryDeleteFocusRef.current = event.currentTarget; setCategoryDeleteError(""); setDeleteCategoryTarget([category]); }}><Trash2 size={14} /></button>
                         </td>
                         <td className="budget-split-toggle-cell">
-                          <button type="button" className="budget-split-toggle" aria-expanded={openSplitDetails.has(category.id)} onClick={() => toggleSplitDetails(category.id)}>Cutoff splits ({hasSubcategories ? "From items" : splitModeLabels[categorySplit.splitMode]}) {openSplitDetails.has(category.id) ? "▴" : "▾"}</button>
+                          <button type="button" className="budget-split-toggle" aria-expanded={openSplitDetails.has(category.id)} onClick={() => toggleSplitDetails(category.id)}>{openSplitDetails.has(category.id) ? "Hide cutoff splits" : `Cutoff splits (${hasSubcategories ? "From items" : splitModeLabels[categorySplit.splitMode]})`}{openSplitDetails.has(category.id) ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}</button>
                           <span>{money(Number(categorySplit.cutoff1Amount), actuals.currency)} / {money(Number(categorySplit.cutoff2Amount), actuals.currency)}</span>
                         </td>
                       </tr>

@@ -85,19 +85,25 @@ test("budget cutoff cards use a compact three-column layout below 640px", () => 
   assert.match(styles, /\.budget-cutoff-card-heading small \{ display: none;/);
   assert.match(styles, /\.budget-cutoff-card > div:last-child \{ grid-template-columns: 1fr; gap: 3px;/);
   assert.match(styles, /\.budget-cutoff-card > div:last-child strong \{ font-size: 10px; font-variant-numeric: tabular-nums;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 11px; font-weight: 800;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 11px; font-weight: 750;/);
 });
 
 test("budget item cards collapse into two compact rows below 640px", () => {
   const mobile = styles.slice(styles.indexOf("@media (max-width: 639px)"));
-  assert.match(component, /className=\{`budget-category-row-card\$\{expandedCategories\.has\(category\.id\) \? " is-expanded" : ""\}`\}/);
+  assert.match(component, /className=\{`budget-category-row-card\$\{expandedCategories\.has\(category\.id\) \? " is-expanded" : ""\}\$\{openSplitDetails\.has\(category\.id\) \? " splits-open" : ""\}`\}/);
   assert.match(component, /budget-status budget-status-inline/);
   assert.match(styles, /\.budget-status\.budget-status-inline \{ display: none; \}/);
-  assert.match(mobile, /tr\.budget-category-row-card \{ grid-template-areas: "category[^"]*actions[^"]*" "allocated[^"]*actual[^"]*remaining[^"]*"; grid-template-columns: repeat\(12,minmax\(0,1fr\)\)/);
+  assert.match(mobile, /tr\.budget-category-row-card \{ grid-template-areas: "category[^"]*" "allocated[^"]*actual[^"]*remaining[^"]*" "toggle[^"]*"; grid-template-columns: repeat\(12,minmax\(0,1fr\)\)/);
   assert.match(mobile, /tr\.budget-category-row-card > td:nth-child\(8\) \{ display: none; \}/);
-  assert.match(mobile, /\.budget-category-row-card:not\(\.is-expanded\) > td:nth-child\(3\),[\s\S]*td:nth-child\(5\) \{ display: none; \}/);
+  assert.match(mobile, /\.budget-category-row-card:not\(\.splits-open\) > td:nth-child\(3\),[\s\S]*td:nth-child\(5\) \{ display: none; \}/);
+  assert.match(component, /"Hide cutoff splits" : `Cutoff splits \(\$\{hasSubcategories \? "From items"/);
+  assert.match(styles, /tr\.budget-category-row-card > td\.budget-split-toggle-cell \{ display: none; \}/);
+  assert.match(mobile, /td\.budget-split-toggle-cell \{ display: flex; grid-area: toggle;/);
+  assert.match(mobile, /tr\.budget-category-row-card\.splits-open \{ grid-template-areas: [^}]*"splitfirst/);
+  assert.match(mobile, /tr\.budget-subcategory-row \{ grid-template-areas: "name name name allocated" "mode mode mode remaining"/);
   assert.match(mobile, /font-variant-numeric: tabular-nums; text-align: left;/);
-  assert.match(mobile, /td:nth-child\(7\) \{ color: #1f6f43 !important; font-size: 13px; font-weight: 800; \}/);
+  assert.match(mobile, /td:nth-child\(7\) \{ color: #087143 !important; font-size: 13px; font-weight: 750; \}/);
+  assert.doesNotMatch(mobile.slice(0, mobile.indexOf("@media (max-width: 520px)")), /font-weight: 800/);
 });
 
 test("category budget includes stacked mobile cards and visible save state", () => {
