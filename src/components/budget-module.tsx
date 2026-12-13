@@ -82,6 +82,13 @@ import {
 
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 
+const splitModeLabels: Record<AllocationSplitMode, string> = {
+  FULL_1ST: "100% 1st",
+  FULL_2ND: "100% 2nd",
+  SPLIT_50_50: "50 / 50",
+  CUSTOM: "Custom",
+};
+
 type IncomeDraft = {
   id: string;
   name: string;
@@ -264,6 +271,7 @@ export function BudgetModule({
   const [showIncomeForm, setShowIncomeForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+  const [openSplitDetails, setOpenSplitDetails] = useState<Set<string>>(new Set());
   const [budgetTab, setBudgetTab] = useState<"plan" | "loans" | "analytics">(() => {
     if (typeof window === "undefined") return "plan";
     const tab = new URLSearchParams(window.location.search).get("tab");
@@ -844,6 +852,15 @@ export function BudgetModule({
   function toggleCategoryExpansion(id: string) {
     setExpandedCategories((expanded) => {
       const next = new Set(expanded);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSplitDetails(id: string) {
+    setOpenSplitDetails((open) => {
+      const next = new Set(open);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -1453,15 +1470,18 @@ export function BudgetModule({
                     const categorySplit = effectiveSplitDraft[`category:${category.id}`] ?? allocationSplitFor(amount);
                     return (
                     <Fragment key={category.id}>
-                      <tr>
+                      <tr className={`budget-category-row-card${openSplitDetails.has(category.id) ? " splits-open" : ""}`}>
                         <td data-label="Category" className={`budget-category-cell${hasSubcategories ? " expandable" : ""}`} onClick={(event) => handleCategoryDoubleTap(category.id, hasSubcategories, event)}>
                           <div className="budget-health-category">
                             <span className="budget-category-mark" style={{ color: category.color, backgroundColor: `${category.color}18` }}><IconForCategory name={category.icon} /></span>
                             <span className="budget-category-copy">
                               <span className="budget-category-title">{category.name}</span>
-                              {calculatedFromSubcategories && <span className="budget-subcategory-badge">From subcategories</span>}
-                              {autoTracked && <span className="budget-auto-badge">Auto-tracked</span>}
-                              {loanSynced && <span className="budget-loan-badge"><Check size={10} /> Synced from Loans</span>}
+                              <span className={`budget-status budget-status-inline ${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span>
+                              <span className="budget-category-badges">
+                                {calculatedFromSubcategories && <span className="budget-subcategory-badge">From subcategories</span>}
+                                {autoTracked && <span className="budget-auto-badge">Auto-tracked</span>}
+                                {loanSynced && <span className="budget-loan-badge"><Check size={10} /> Synced from Loans</span>}
+                              </span>
                               {category.notes && <small>{category.notes}</small>}
                             </span>
                           </div>
@@ -1525,6 +1545,10 @@ export function BudgetModule({
                           <button className="icon-button" type="button" aria-label={`${expandedCategories.has(category.id) ? "Collapse" : "Expand"} ${category.name} allocations`} aria-expanded={expandedCategories.has(category.id)} aria-controls={`category-allocations-${category.id}`} onClick={() => toggleCategoryExpansion(category.id)}>{expandedCategories.has(category.id) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
                           <button className="icon-button budget-category-edit" disabled={previewMode} type="button" aria-label={`Edit ${category.name}`} onClick={() => { setCategoryDraft(createCategoryDraft(category)); setShowCategoryForm(true); }}><PencilLine size={14} /></button>
                           <button className="icon-button danger-text" disabled={previewMode} type="button" aria-label={`Delete ${category.name}`} title={`Delete ${category.name}`} onClick={(event) => { categoryDeleteFocusRef.current = event.currentTarget; setCategoryDeleteError(""); setDeleteCategoryTarget([category]); }}><Trash2 size={14} /></button>
+                        </td>
+                        <td className="budget-split-toggle-cell">
+                          <button type="button" className="budget-split-toggle" aria-expanded={openSplitDetails.has(category.id)} onClick={() => toggleSplitDetails(category.id)}>Cutoff splits ({hasSubcategories ? "From items" : splitModeLabels[categorySplit.splitMode]}) {openSplitDetails.has(category.id) ? "▴" : "▾"}</button>
+                          <span>{money(Number(categorySplit.cutoff1Amount), actuals.currency)} / {money(Number(categorySplit.cutoff2Amount), actuals.currency)}</span>
                         </td>
                       </tr>
                       {expandedCategories.has(category.id) && <Fragment>

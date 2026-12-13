@@ -70,6 +70,36 @@ test("budget category feedback distinguishes completion and keeps cutoff summary
   assert.match(component, /toggleCategoryExpansion\(category\.id\)/);
 });
 
+test("budget mobile cutoff cards and actual controls stay visible without overflow", () => {
+  assert.match(styles, /\.budget-cutoff-overview \{ display: flex; gap: 8px;[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory;/);
+  assert.match(styles, /\.budget-cutoff-overview \.budget-cutoff-card \{ flex: 0 0 calc\(100% - 12px\); scroll-snap-align: center;/);
+  assert.doesNotMatch(styles, /\.budget-cutoff-overview\.active-\w+ \.budget-cutoff-card:not\([^}]+\) \{ display: none;/);
+  assert.match(styles, /\.budget-actual-control > div \{ grid-template-columns: 1fr; justify-items: stretch;/);
+  assert.match(styles, /\.budget-use-allocation \{ width: 100%; max-width: 100%; min-width: 0; min-height: 44px !important; justify-self: stretch;/);
+});
+
+test("budget cutoff cards use a compact three-column layout below 640px", () => {
+  assert.match(styles, /@media \(max-width: 639px\)/);
+  assert.match(styles, /\.budget-cutoff-overview \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\);[^}]*overflow: visible;[^}]*scroll-snap-type: none;/);
+  assert.match(styles, /\.budget-cutoff-card-heading \{ display: grid; grid-template-columns: 1fr;/);
+  assert.match(styles, /\.budget-cutoff-card-heading small \{ display: none;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child \{ grid-template-columns: 1fr; gap: 3px;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child strong \{ font-size: 10px; font-variant-numeric: tabular-nums;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 11px; font-weight: 800;/);
+});
+
+test("budget item cards collapse into two compact rows below 640px", () => {
+  const mobile = styles.slice(styles.indexOf("@media (max-width: 639px)"));
+  assert.match(component, /className=\{`budget-category-row-card\$\{expandedCategories\.has\(category\.id\) \? " is-expanded" : ""\}`\}/);
+  assert.match(component, /budget-status budget-status-inline/);
+  assert.match(styles, /\.budget-status\.budget-status-inline \{ display: none; \}/);
+  assert.match(mobile, /tr\.budget-category-row-card \{ grid-template-areas: "category[^"]*actions[^"]*" "allocated[^"]*actual[^"]*remaining[^"]*"; grid-template-columns: repeat\(12,minmax\(0,1fr\)\)/);
+  assert.match(mobile, /tr\.budget-category-row-card > td:nth-child\(8\) \{ display: none; \}/);
+  assert.match(mobile, /\.budget-category-row-card:not\(\.is-expanded\) > td:nth-child\(3\),[\s\S]*td:nth-child\(5\) \{ display: none; \}/);
+  assert.match(mobile, /font-variant-numeric: tabular-nums; text-align: left;/);
+  assert.match(mobile, /td:nth-child\(7\) \{ color: #1f6f43 !important; font-size: 13px; font-weight: 800; \}/);
+});
+
 test("category budget includes stacked mobile cards and visible save state", () => {
   assert.ok(
     component.indexOf('className="budget-summary-grid"') <
