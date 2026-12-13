@@ -300,6 +300,7 @@ export function BudgetModule({
   } | null>(null);
   const planSaveInFlight = useRef(false);
   const categoryDeleteFocusRef = useRef<HTMLButtonElement | null>(null);
+  const lastCategoryTapRef = useRef({ id: "", at: 0 });
   const budgetOwnerId = data.categories[0]?.user_id ?? "preview";
 
   useEffect(() => {
@@ -838,6 +839,26 @@ export function BudgetModule({
         [id]: normalizeCustomAllocationSplit(total, cutoff1Amount),
       },
     });
+  }
+
+  function toggleCategoryExpansion(id: string) {
+    setExpandedCategories((expanded) => {
+      const next = new Set(expanded);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function handleCategoryDoubleTap(id: string, expandable: boolean, event: React.MouseEvent<HTMLTableCellElement>) {
+    if (!expandable) return;
+    const now = event.timeStamp;
+    if (lastCategoryTapRef.current.id === id && now - lastCategoryTapRef.current.at <= 450) {
+      lastCategoryTapRef.current = { id: "", at: 0 };
+      toggleCategoryExpansion(id);
+      return;
+    }
+    lastCategoryTapRef.current = { id, at: now };
   }
 
   function splitRowsForSave() {
@@ -1433,7 +1454,7 @@ export function BudgetModule({
                     return (
                     <Fragment key={category.id}>
                       <tr>
-                        <td data-label="Category" className="budget-category-cell">
+                        <td data-label="Category" className={`budget-category-cell${hasSubcategories ? " expandable" : ""}`} onClick={(event) => handleCategoryDoubleTap(category.id, hasSubcategories, event)}>
                           <div className="budget-health-category">
                             <span className="budget-category-mark" style={{ color: category.color, backgroundColor: `${category.color}18` }}><IconForCategory name={category.icon} /></span>
                             <span className="budget-category-copy">
@@ -1501,12 +1522,7 @@ export function BudgetModule({
                         <td data-label="Remaining" className={`budget-money-cell${remaining < 0 ? " budget-over-limit" : ""}${calculatedFromSubcategories ? " budget-calculated-money" : ""}`}>{money(remaining, actuals.currency)}</td>
                         <td data-label="Status"><span className={`budget-status ${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span></td>
                         <td data-label="Actions" className="budget-category-actions">
-                          <button className="icon-button" type="button" aria-label={`${expandedCategories.has(category.id) ? "Collapse" : "Expand"} ${category.name} allocations`} aria-expanded={expandedCategories.has(category.id)} aria-controls={`category-allocations-${category.id}`} onClick={() => setExpandedCategories((expanded) => {
-                            const next = new Set(expanded);
-                            if (next.has(category.id)) next.delete(category.id);
-                            else next.add(category.id);
-                            return next;
-                          })}>{expandedCategories.has(category.id) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
+                          <button className="icon-button" type="button" aria-label={`${expandedCategories.has(category.id) ? "Collapse" : "Expand"} ${category.name} allocations`} aria-expanded={expandedCategories.has(category.id)} aria-controls={`category-allocations-${category.id}`} onClick={() => toggleCategoryExpansion(category.id)}>{expandedCategories.has(category.id) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
                           <button className="icon-button budget-category-edit" disabled={previewMode} type="button" aria-label={`Edit ${category.name}`} onClick={() => { setCategoryDraft(createCategoryDraft(category)); setShowCategoryForm(true); }}><PencilLine size={14} /></button>
                           <button className="icon-button danger-text" disabled={previewMode} type="button" aria-label={`Delete ${category.name}`} title={`Delete ${category.name}`} onClick={(event) => { categoryDeleteFocusRef.current = event.currentTarget; setCategoryDeleteError(""); setDeleteCategoryTarget([category]); }}><Trash2 size={14} /></button>
                         </td>

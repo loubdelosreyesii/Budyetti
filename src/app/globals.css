@@ -958,7 +958,7 @@ a { color: inherit; text-decoration: none; }
   .budget-cutoff-toolbar > div { display: inline-flex; padding: 3px; border: 1px solid #dde9e1; border-radius: 8px; background: #f5faf7; }
   .budget-cutoff-toolbar > div button { min-height: 30px; padding: 0 10px; border-radius: 6px; color: #64736a; font-size: 9px; font-weight: 700; }
   .budget-cutoff-toolbar > div button.active { background: white; color: #087143; box-shadow: 0 1px 4px rgba(31,57,40,.12); }
-  .budget-cutoff-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+  .budget-cutoff-overview { position: sticky; top: 58px; z-index: 7; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: -8px 0 14px; padding: 8px 0; background: rgba(255,255,255,.96); box-shadow: 0 10px 14px -14px rgba(27,50,37,.35); backdrop-filter: blur(8px); }
   .budget-cutoff-card { min-width: 0; padding: 14px; border-radius: 10px; }
   .budget-cutoff-card.selected { border-color: #83c99e; box-shadow: 0 0 0 2px rgba(8,168,79,.08); }
   .budget-cutoff-card.over { border-color: #e5a9a5; background: #fffafa; }
@@ -1025,6 +1025,7 @@ a { color: inherit; text-decoration: none; }
   .budget-source-actions button:disabled,.budget-category-row button:disabled { opacity: .45; }
   .budget-empty-copy { margin: 10px 0 3px; color: #78867d; font-size: 10px; }
   .budget-allocation-panel .panel-heading > div > p { margin: 3px 0 0 26px; color: #78867d; font-size: 9px; }
+  .budget-category-cell.expandable { cursor: pointer; touch-action: manipulation; user-select: none; }
   .budget-category-table-wrap { width: 100%; margin: 8px 0 10px; overflow-x: auto; }
   .budget-category-table { width: 100%; min-width: 1180px; border-collapse: collapse; table-layout: fixed; font-size: 10px; }
   .budget-category-table th { height: 32px; padding: 0 8px; border-bottom: 1px solid #e6eee8; color: #758279; font-size: 9px; font-weight: 650; text-align: left; }
@@ -1158,7 +1159,7 @@ a { color: inherit; text-decoration: none; }
   .budget-status.on-track { background: #e7f6ec; color: #287344; }
   .budget-status.near-limit { background: #fff4df; color: #96651d; }
   .budget-status.over-limit,.budget-status.over-budget { background: #fff0ef; color: #a63834; }
-  .budget-status.limit-reached { background: #fff4df; color: #96651d; }
+  .budget-status.limit-reached { background: #e8f2ff; color: #245b9e; }
   .budget-summary-insights { min-width: 0; padding: 0 12px 12px; }
   .budget-summary-insights .panel-heading { margin: 0 -12px 8px; border-bottom: 1px solid #edf2ee; }
   .budget-summary-insights-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }

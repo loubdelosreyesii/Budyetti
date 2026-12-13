@@ -23,6 +23,8 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /<caption className="sr-only">/);
   assert.match(component, /<th scope="col">Category \/ Subcategory<\/th>/);
   assert.match(component, /aria-expanded=\{expandedCategories\.has\(category\.id\)\}/);
+  assert.match(component, /handleCategoryDoubleTap\(category\.id, hasSubcategories, event\)/);
+  assert.match(component, /lastCategoryTapRef\.current\.at <= 450/);
   assert.match(component, /Add Subcategory/);
   assert.match(component, /Apply Changes/);
   assert.match(component, /Remove Subcategory/);
@@ -58,6 +60,14 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /role="alertdialog"/);
   assert.match(component, /event\.key !== "Tab"/);
   assert.match(component, /requestAnimationFrame/);
+});
+
+test("budget category feedback distinguishes completion and keeps cutoff summary sticky", () => {
+  assert.match(styles, /\.budget-cutoff-overview \{ position: sticky; top: 58px; z-index: 7;/);
+  assert.match(styles, /\.budget-category-cell\.expandable \{ cursor: pointer; touch-action: manipulation;/);
+  assert.match(styles, /\.budget-status\.limit-reached \{ background: #e8f2ff; color: #245b9e;/);
+  assert.match(component, /if \(!expandable\) return;/);
+  assert.match(component, /toggleCategoryExpansion\(category\.id\)/);
 });
 
 test("category budget includes stacked mobile cards and visible save state", () => {
