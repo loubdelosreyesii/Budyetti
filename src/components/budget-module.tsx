@@ -303,6 +303,12 @@ export function BudgetModule({
   const budgetOwnerId = data.categories[0]?.user_id ?? "preview";
 
   useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
         const values = parseSavedActualAllocations(budgetOwnerId, selectedMonth);
@@ -593,7 +599,6 @@ export function BudgetModule({
 
   function showMessage(message: string) {
     setNotice(message);
-    window.setTimeout(() => setNotice(""), 4000);
   }
 
   async function saveIncome(event: React.FormEvent<HTMLFormElement>) {
@@ -1282,8 +1287,9 @@ export function BudgetModule({
       </nav>
       {previewMode && <div className="budget-info" role="status">Sign in to save income sources and monthly budget plans.</div>}
       {loading && <section className="panel budget-loading"><span className="spinner" />Loading budget data…</section>}
-      {(dataError || error) && <div className="budget-error" role="alert">{error || dataError}<button className="icon-button" onClick={() => setError("")} aria-label="Dismiss error"><X size={15} /></button></div>}
-      {notice && <div className="budget-notice" role="status"><Check size={15} />{notice}</div>}
+      {dataError && <div className="budget-error" role="alert">{dataError}</div>}
+      {error && <div className="toast toast-error" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}
+      {notice && !error && <div className="toast" role="status"><Check size={16} /><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={14} /></button></div>}
       {isHistorical && selectedPlan && <div className="budget-info" role="status">{monthName(selectedMonth)} is {isClosed ? "closed" : "a saved historical plan"}. Its income and allocations cannot be changed.</div>}
 
       {budgetTab === "plan" && <>
@@ -1296,35 +1302,6 @@ export function BudgetModule({
         </div>
         <button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button>
       </div>
-      <section className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
-        <CutoffOverviewCard
-          title="All Month"
-          subtitle="Full-month cash flow"
-          view="all"
-          activeView={cutoffView}
-          currency={actuals.currency}
-          income={displayIncome}
-          allocated={allocationTotal}
-        />
-        <CutoffOverviewCard
-          title={paydayCutoffs[0].label}
-          subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[0].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
-          view="cutoff_1"
-          activeView={cutoffView}
-          currency={actuals.currency}
-          income={cutoffIncomes.cutoff1}
-          allocated={cutoffTotals.cutoff1}
-        />
-        <CutoffOverviewCard
-          title={paydayCutoffs[1].label}
-          subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[1].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
-          view="cutoff_2"
-          activeView={cutoffView}
-          currency={actuals.currency}
-          income={cutoffIncomes.cutoff2}
-          allocated={cutoffTotals.cutoff2}
-        />
-      </section>
       <section className="budget-summary-grid" aria-label="Monthly budget summary">
         <BudgetMetric
           theme="income"
@@ -1407,6 +1384,35 @@ export function BudgetModule({
         <section className="panel budget-section budget-allocation-panel">
           <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see actual spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="text-button danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}>Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
           <form onSubmit={(event) => void savePlan(event)}>
+            <section className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
+              <CutoffOverviewCard
+                title="All Month"
+                subtitle="Full-month cash flow"
+                view="all"
+                activeView={cutoffView}
+                currency={actuals.currency}
+                income={displayIncome}
+                allocated={allocationTotal}
+              />
+              <CutoffOverviewCard
+                title={paydayCutoffs[0].label}
+                subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[0].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
+                view="cutoff_1"
+                activeView={cutoffView}
+                currency={actuals.currency}
+                income={cutoffIncomes.cutoff1}
+                allocated={cutoffTotals.cutoff1}
+              />
+              <CutoffOverviewCard
+                title={paydayCutoffs[1].label}
+                subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[1].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
+                view="cutoff_2"
+                activeView={cutoffView}
+                currency={actuals.currency}
+                income={cutoffIncomes.cutoff2}
+                allocated={cutoffTotals.cutoff2}
+              />
+            </section>
             <label className="form-field budget-starting-mode">Starting amount behavior
               <select value={startingAmountMode} disabled={planLocked} onChange={(event) => setPlanModeDraftState({ month: selectedMonth, value: event.target.value as StartingAmountMode })}>
                 <option value="carry_forward">Carry forward unallocated funds (default)</option>

@@ -240,6 +240,11 @@ test("payday allocation splits preserve exact item totals", () => {
     cutoff1Amount: "500.01",
     cutoff2Amount: "500.00",
   });
+  assert.deepEqual(allocationSplitFor(12000, "SPLIT_50_50"), {
+    splitMode: "SPLIT_50_50",
+    cutoff1Amount: "6000.00",
+    cutoff2Amount: "6000.00",
+  });
   assert.deepEqual(normalizeCustomAllocationSplit(3600, "1800.25"), {
     splitMode: "CUSTOM",
     cutoff1Amount: "1800.25",

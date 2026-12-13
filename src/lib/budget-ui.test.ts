@@ -13,6 +13,7 @@ const periodMigration = readFileSync("supabase/migrations/202612120001_budget_pe
 const nearLimitMigration = readFileSync("supabase/migrations/202612120002_budget_near_limit_setting.sql", "utf8");
 const loanMigration = readFileSync("supabase/migrations/202612120003_loan_management.sql", "utf8");
 const cutoffMigration = readFileSync("supabase/migrations/202612130002_budget_payday_cutoffs.sql", "utf8");
+const splitSaveFixMigration = readFileSync("supabase/migrations/202612130003_fix_budget_split_save.sql", "utf8");
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
@@ -91,6 +92,17 @@ test("category budget includes stacked mobile cards and visible save state", () 
   assert.match(component, /Save Monthly Plan/);
 });
 
+test("budget save feedback stays visible and dismissible while scrolling", () => {
+  assert.match(component, /className="toast toast-error" role="alert"/);
+  assert.match(component, /aria-label="Dismiss error"/);
+  assert.match(component, /className="toast" role="status"/);
+  assert.match(component, /aria-label="Dismiss notification"/);
+  assert.match(component, /const timer = window\.setTimeout\(\(\) => setNotice\(""\), 4000\)/);
+  assert.match(component, /return \(\) => window\.clearTimeout\(timer\)/);
+  assert.match(styles, /\.toast \{ position: fixed;/);
+  assert.match(styles, /\.toast-error \{ border-color: #efcaca;/);
+});
+
 test("budget charts expose accessible expanded views", () => {
   assert.match(component, /onExpand=\{\(trigger\) => openExpandedChart\("income-distribution", trigger\)\}/);
   assert.match(component, /onExpand=\{\(trigger\) => openExpandedChart\("budget-allocation", trigger\)\}/);
@@ -115,6 +127,12 @@ test("budget charts expose accessible expanded views", () => {
 });
 
 test("budget plan exposes payday cutoff filters, split controls, and compact mobile save summary", () => {
+  const categoryBudgetStart = component.indexOf('<h2>Category Budget</h2>');
+  const cutoffOverviewStart = component.indexOf('className={`budget-cutoff-overview active-${cutoffView}`}');
+  const startingBehaviorStart = component.indexOf('<label className="form-field budget-starting-mode">Starting amount behavior');
+  assert.ok(categoryBudgetStart >= 0);
+  assert.ok(cutoffOverviewStart > categoryBudgetStart);
+  assert.ok(startingBehaviorStart > cutoffOverviewStart);
   assert.match(component, /Cutoff Split Enabled/);
   assert.match(component, /All Month/);
   assert.match(component, /1st Cutoff Only/);
@@ -130,6 +148,17 @@ test("budget plan exposes payday cutoff filters, split controls, and compact mob
   assert.match(cutoffMigration, /cutoff_1_amount/);
   assert.match(cutoffMigration, /save_budget_cutoff_plan/);
   assert.match(cutoffMigration, /copy_budget_allocation_split/);
+});
+
+test("payday splits use the saved allocation instead of rejecting valid preset totals", () => {
+  assert.match(splitSaveFixMigration, /security definer/);
+  assert.match(splitSaveFixMigration, /current_user_id uuid := auth\.uid\(\)/);
+  assert.match(splitSaveFixMigration, /plan\.user_id = current_user_id/);
+  assert.match(splitSaveFixMigration, /select round\(allocation\.amount, 2\), allocation\.category_name/);
+  assert.match(splitSaveFixMigration, /split_first := round\(saved_allocation \/ 2, 2\)/);
+  assert.match(splitSaveFixMigration, /split_second := round\(saved_allocation - split_first, 2\)/);
+  assert.match(splitSaveFixMigration, /payday split must stay within its saved allocation/);
+  assert.doesNotMatch(splitSaveFixMigration, /round\(amount, 2\) = split_total/);
 });
 
 test("subcategory persistence enforces authenticated ownership and draft payloads", () => {
