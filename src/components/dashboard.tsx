@@ -21,6 +21,7 @@ import {
   ShoppingBasket,
   Sparkles,
   Trash2,
+  TrendingUp,
   Upload,
   UserRound,
   WalletCards,
@@ -33,6 +34,7 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { GroceryModule } from "@/components/grocery-module";
 import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
+import { IncomeManagement } from "@/components/income-management";
 import { LoanManagement } from "@/components/loan-management";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -55,10 +57,15 @@ import { BrandMark } from "@/components/brand-mark";
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 type Statement = Database["public"]["Tables"]["statements"]["Row"];
 type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
-export type DashboardTab = "overview" | "cards" | "loans" | "import" | "groceries" | "settings";
+export type DashboardTab = "overview" | "income" | "cards" | "loans" | "groceries" | "settings";
 type Tab = DashboardTab;
 
-const loansPath = "/loans";
+// Tabs with their own address; every other tab lives at /dashboard.
+const tabPaths: Partial<Record<Tab, string>> = { income: "/income", loans: "/loans" };
+function tabForPath(pathname: string) {
+  return (Object.keys(tabPaths) as Tab[]).find((tab) => tabPaths[tab] === pathname);
+}
+
 type Draft = {
   name: string;
   issuer: string;
@@ -162,7 +169,7 @@ export function Dashboard({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const lastWorkspaceTab = useRef<Tab>(initialTab === "loans" ? "overview" : initialTab);
+  const lastWorkspaceTab = useRef<Tab>(tabPaths[initialTab] ? "overview" : initialTab);
   const [cards, setCards] = useState<Card[]>([]);
   const [statements, setStatements] = useState<Statement[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -189,6 +196,7 @@ export function Dashboard({
   const [typedCardName, setTypedCardName] = useState("");
   const [selectedImportCard, setSelectedImportCard] = useState("");
   const [statementPassword, setStatementPassword] = useState("");
+  const [showImport, setShowImport] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState("");
   const [review, setReview] = useState<ExtractedStatement | null>(null);
@@ -196,6 +204,7 @@ export function Dashboard({
   const [savingStatement, setSavingStatement] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const importRun = useRef(0);
   const budget = useBudgetData(previewMode);
   const budgetData = useMemo(() => ({
     incomeSources: budget.incomeSources,
@@ -237,15 +246,16 @@ export function Dashboard({
   const loanCutoffs = useMemo(() => normalizePaydayCutoffs(currentBudget.plan?.payday_cutoffs), [currentBudget.plan?.payday_cutoffs]);
 
   useEffect(() => {
-    if (tab !== "loans") lastWorkspaceTab.current = tab;
-    const onLoans = window.location.pathname === loansPath;
-    if (tab === "loans" && !onLoans) window.history.pushState(null, "", loansPath);
-    if (tab !== "loans" && onLoans) window.history.pushState(null, "", "/dashboard");
+    const path = tabPaths[tab];
+    if (!path) lastWorkspaceTab.current = tab;
+    const locationTab = tabForPath(window.location.pathname);
+    if (path && locationTab !== tab) window.history.pushState(null, "", path);
+    if (!path && locationTab) window.history.pushState(null, "", "/dashboard");
   }, [tab]);
 
   useEffect(() => {
     function syncTabWithLocation() {
-      setTab(window.location.pathname === loansPath ? "loans" : lastWorkspaceTab.current);
+      setTab(tabForPath(window.location.pathname) ?? lastWorkspaceTab.current);
     }
     window.addEventListener("popstate", syncTabWithLocation);
     return () => window.removeEventListener("popstate", syncTabWithLocation);
@@ -540,11 +550,33 @@ export function Dashboard({
     setSettingsSaving(false);
   }
 
+  function resetImport() {
+    // Invalidate any extraction still running so its result is ignored.
+    importRun.current += 1;
+    setReview(null);
+    setReviewConfirmed(false);
+    setStatementPassword("");
+    setExtracting(false);
+    setExtractionProgress("");
+    setError("");
+  }
+
+  function openImport() {
+    resetImport();
+    setShowImport(true);
+  }
+
+  function closeImport() {
+    resetImport();
+    setShowImport(false);
+  }
+
   async function processFile(file: File) {
     if (!cardMap.has(selectedImportCard)) {
       setError("Choose a credit card before uploading a statement so the correct bank reader can be used.");
       return;
     }
+    const run = ++importRun.current;
     setExtracting(true);
     setExtractionProgress("Reading this file in your browser…");
     setError("");
@@ -554,14 +586,18 @@ export function Dashboard({
       setExtractionProgress("Extracting text locally. This may take a moment…");
       const issuer = cardMap.get(selectedImportCard)?.issuer ?? "";
       const extracted = await extractStatement(file, issuer, statementPassword);
+      if (run !== importRun.current) return;
       setReview(extracted);
       setExtractionProgress("");
     } catch (caught) {
+      if (run !== importRun.current) return;
       setError(caught instanceof Error ? caught.message : "Could not read this statement.");
     } finally {
-      setExtracting(false);
-      setStatementPassword("");
-      if (fileInput.current) fileInput.current.value = "";
+      if (run === importRun.current) {
+        setExtracting(false);
+        setStatementPassword("");
+        if (fileInput.current) fileInput.current.value = "";
+      }
     }
   }
 
@@ -651,9 +687,7 @@ export function Dashboard({
       setError(saveError.message);
     } else {
       showMessage("Reviewed statement and transactions saved.");
-      setReview(null);
-      setReviewConfirmed(false);
-      setTab("cards");
+      closeImport();
       await loadData();
     }
     setSavingStatement(false);
@@ -692,9 +726,9 @@ export function Dashboard({
 
   const navItems: { id: Tab; title: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", title: "Overview", icon: LayoutDashboard },
+    { id: "income", title: "Income", icon: TrendingUp },
     { id: "cards", title: "Cards", icon: CreditCard },
     { id: "loans", title: "Loans", icon: Landmark },
-    { id: "import", title: "Import statement", icon: FileText },
     { id: "groceries", title: "Groceries", icon: ShoppingBasket },
     { id: "settings", title: "Settings", icon: Settings },
   ];
@@ -741,14 +775,13 @@ export function Dashboard({
         </header>
 
         {previewMode && <div className="preview-banner"><Sparkles size={16} /> Preview mode — connect Supabase to securely save cards and statements. <a href="/auth">Set up sign in <ChevronRight size={13} /></a></div>}
-        {error && <div className="global-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button></div>}
+        {error && !showImport && <div className="global-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button></div>}
         {notice && <div className="toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14} /></button></div>}
 
         {tab === "cards" && <div className="page-content cards-page">
             <div className="page-heading">
               <div><h1>Cards</h1><p>Your credit cards, statements and dues in one place. Card numbers and CVV are never stored.</p></div>
               <div className="page-heading-actions">
-                <button className="button secondary" onClick={() => { setTab("import"); setReview(null); }}><Upload size={16} /> Import statement</button>
                 <button className="button primary" onClick={beginAddCard}><Plus size={17} /> Add card</button>
               </div>
             </div>
@@ -810,7 +843,7 @@ export function Dashboard({
             </article>;})}</div> : (search || !showFirstCardWelcome) && <section className="panel empty-cards"><div className="empty-illustration"><CreditCard size={29} /></div><h2>{search ? "No matching cards" : "Add your first card"}</h2><p>{search ? "Try a different search term." : "Save only the details you need to organize card statements. Full card numbers and CVV are not collected."}</p>{!search && <button className="button primary" onClick={beginAddCard}><Plus size={16} /> Add a card</button>}</section>}
 
             <section className="panel statement-panel">
-              <div className="panel-heading"><div className="section-title"><CalendarDays size={18} /><h2>Statements in this cycle</h2></div><span className="result-count">{cycleStatements.length} {cycleStatements.length === 1 ? "statement" : "statements"} · {cycleTransactions.length} {cycleTransactions.length === 1 ? "transaction" : "transactions"}</span></div>
+              <div className="panel-heading"><div className="section-title"><CalendarDays size={18} /><h2>Statements in this cycle</h2></div><div className="statement-panel-actions"><span className="result-count">{cycleStatements.length} {cycleStatements.length === 1 ? "statement" : "statements"} · {cycleTransactions.length} {cycleTransactions.length === 1 ? "transaction" : "transactions"}</span><button className="button secondary small" type="button" onClick={openImport}><Upload size={14} /> Import statement</button></div></div>
               {cycleStatements.length ? (
                 <div className="table-scroll"><table className="data-table">
                   <thead><tr><th aria-label="Expand"></th><th>Card</th><th>Statement period</th><th>Payment due</th><th>Total due</th><th>Minimum due</th><th>Interest</th><th>Transactions</th></tr></thead>
@@ -821,7 +854,7 @@ export function Dashboard({
                     return <StatementRows key={statement.id} statement={statement} card={card} rows={rows} expanded={expanded} onToggle={() => setExpandedStatement(expanded ? "" : statement.id)} />;
                   })}</tbody>
                 </table></div>
-              ) : <EmptyState title={loading ? "Loading your statements…" : "No confirmed statements in this cycle"} text="Import a statement to see dues, interest, and transactions for its billing period." action={!loading ? <button className="text-button" onClick={() => setTab("import")}>Import a statement</button> : undefined} />}
+              ) : <EmptyState title={loading ? "Loading your statements…" : "No confirmed statements in this cycle"} text="Import a statement to see dues, interest, and transactions for its billing period." action={!loading ? <button className="text-button" onClick={openImport}>Import a statement</button> : undefined} />}
             </section>
 
             <div className="dashboard-lower">
@@ -878,41 +911,6 @@ export function Dashboard({
             </section>
 
             <div className="privacy-footer"><ShieldCheck size={17} /><span>Only reviewed and confirmed data appears here. Original statement files are processed locally and never uploaded or stored.</span></div>
-        </div>}
-
-        {tab === "import" && <div className="page-content narrow-content">
-          <div className="page-heading"><div><h1>Import a statement</h1><p>Extract locally, review carefully, then save only confirmed details.</p></div></div>
-          <div className="import-steps"><span className={!review ? "current" : "done"}><i>1</i> Select file</span><span className={review ? "current" : ""}><i>2</i> Review</span><span><i>3</i> Confirm</span></div>
-          <section className="panel import-panel">
-            {!review ? <>
-              <label className="form-field">Credit card<select value={selectedImportCard} onChange={(event) => setSelectedImportCard(event.target.value)} disabled={!activeCards.length}><option value="">{activeCards.length ? "Choose a card" : "Add a card first"}</option>{activeCards.map((card) => <option key={card.id} value={card.id}>{card.name} · {card.issuer}</option>)}</select></label>
-              <label className="form-field">PDF password (optional)<input type="password" autoComplete="off" value={statementPassword} onChange={(event) => setStatementPassword(event.target.value)} placeholder="Enter password for a protected PDF" /></label>
-              <p className="manual-entry-hint">The password is used only in this browser to open the PDF and is not saved.</p>
-              <div className="file-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void processFile(file); }}>
-                <div className="file-icon"><Upload size={23} /></div><h2>Choose a PDF or image</h2><p>Statement files are processed only in your browser.</p>
-                <input ref={fileInput} type="file" accept="application/pdf,image/*,.pdf" className="visually-hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void processFile(file); }} />
-                <button className="button primary" type="button" disabled={extracting || !selectedImportCard} onClick={() => fileInput.current?.click()}>{extracting ? "Processing…" : "Choose file"}</button>
-                <small>PDF, PNG, JPG, or JPEG</small>
-              </div>
-              {extracting && <div className="progress-note"><span className="spinner" />{extractionProgress}</div>}
-              <div className="local-processing"><ShieldCheck size={19} /><div><strong>Processed only in your browser</strong><p>Your original file is never uploaded or stored. Text extraction and OCR happen on this device.</p></div></div>
-              <p className="manual-entry-hint">Extraction is a starting point, not financial advice. Verify every amount and date against your statement.</p>
-            </> : <ReviewForm
-              review={review}
-              cards={activeCards}
-              selectedCardId={selectedImportCard}
-              setSelectedCardId={setSelectedImportCard}
-              updateReview={updateReview}
-              updateTransaction={updateTransaction}
-              setReview={setReview}
-              confirmed={reviewConfirmed}
-              setConfirmed={setReviewConfirmed}
-              onBack={() => { setReview(null); setReviewConfirmed(false); }}
-              onSave={saveStatement}
-              saving={savingStatement}
-              defaultCurrency={defaultCurrency}
-            />}
-          </section>
         </div>}
 
         {tab === "settings" && <div className="page-content settings-content">
@@ -973,6 +971,15 @@ export function Dashboard({
           onCartChanged={() => void budget.refresh()}
           onUpdateBudget={updateGroceryBudget}
         />}
+        {tab === "income" && <IncomeManagement
+          previewMode={previewMode}
+          currentDate={currentDate}
+          defaultCurrency={defaultCurrency}
+          data={budgetData}
+          loading={budget.loading}
+          dataError={budget.error}
+          onRefresh={budget.refresh}
+        />}
         {tab === "loans" && <LoanManagement
           previewMode={previewMode}
           currentDate={currentDate}
@@ -995,7 +1002,7 @@ export function Dashboard({
         />}
       </main>
 
-      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); }}><Icon size={20} /><span>{title === "Import statement" ? "Import" : title}</span></button>)}</nav>
+      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); }}><Icon size={20} /><span>{title}</span></button>)}</nav>
 
       {showCardForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCardForm(false); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="card-form-title">
         <div className="modal-heading"><div><h2 id="card-form-title">{editingCard ? "Edit card" : "Add a card"}</h2><p>Card number and CVV are not needed.</p></div><button className="icon-button" onClick={() => setShowCardForm(false)} aria-label="Close"><X size={18} /></button></div>
@@ -1008,6 +1015,42 @@ export function Dashboard({
           <p className="privacy-hint"><LockKeyhole size={15} /> Never enter a full card number, security code, PIN, or online-banking password.</p>
           <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowCardForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={savingCard}>{savingCard ? "Saving…" : editingCard ? "Save changes" : "Save card"}</button></div>
         </form>
+      </section></div>}
+
+      {showImport && <div className="modal-backdrop" role="presentation"><section className="modal-card statement-import-modal" role="dialog" aria-modal="true" aria-labelledby="import-statement-title">
+        <div className="modal-heading"><div><h2 id="import-statement-title">Import a statement</h2><p>Extract locally, review carefully, then save only confirmed details.</p></div><button className="icon-button" type="button" onClick={closeImport} disabled={savingStatement} aria-label="Close"><X size={18} /></button></div>
+        <div className="import-steps"><span className={!review ? "current" : "done"}><i>1</i> Select file</span><span className={review ? "current" : ""}><i>2</i> Review</span><span><i>3</i> Confirm</span></div>
+        {error && <div className="global-error" role="alert"><span>{error}</span><button type="button" aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button></div>}
+        <div className="import-panel">
+          {!review ? <>
+            <label className="form-field">Credit card<select value={selectedImportCard} onChange={(event) => setSelectedImportCard(event.target.value)} disabled={!activeCards.length}><option value="">{activeCards.length ? "Choose a card" : "Add a card first"}</option>{activeCards.map((card) => <option key={card.id} value={card.id}>{card.name} · {card.issuer}</option>)}</select></label>
+            <label className="form-field">PDF password (optional)<input type="password" autoComplete="off" value={statementPassword} onChange={(event) => setStatementPassword(event.target.value)} placeholder="Enter password for a protected PDF" /></label>
+            <p className="manual-entry-hint">The password is used only in this browser to open the PDF and is not saved.</p>
+            <div className="file-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void processFile(file); }}>
+              <div className="file-icon"><Upload size={23} /></div><h2>Choose a PDF or image</h2><p>Statement files are processed only in your browser.</p>
+              <input ref={fileInput} type="file" accept="application/pdf,image/*,.pdf" className="visually-hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void processFile(file); }} />
+              <button className="button primary" type="button" disabled={extracting || !selectedImportCard} onClick={() => fileInput.current?.click()}>{extracting ? "Processing…" : "Choose file"}</button>
+              <small>PDF, PNG, JPG, or JPEG</small>
+            </div>
+            {extracting && <div className="progress-note"><span className="spinner" />{extractionProgress}</div>}
+            <div className="local-processing"><ShieldCheck size={19} /><div><strong>Processed only in your browser</strong><p>Your original file is never uploaded or stored. Text extraction and OCR happen on this device.</p></div></div>
+            <p className="manual-entry-hint">Extraction is a starting point, not financial advice. Verify every amount and date against your statement.</p>
+          </> : <ReviewForm
+            review={review}
+            cards={activeCards}
+            selectedCardId={selectedImportCard}
+            setSelectedCardId={setSelectedImportCard}
+            updateReview={updateReview}
+            updateTransaction={updateTransaction}
+            setReview={setReview}
+            confirmed={reviewConfirmed}
+            setConfirmed={setReviewConfirmed}
+            onBack={() => { setReview(null); setReviewConfirmed(false); }}
+            onSave={saveStatement}
+            saving={savingStatement}
+            defaultCurrency={defaultCurrency}
+          />}
+        </div>
       </section></div>}
 
       {deleteTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteTarget(null); }}><section className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">

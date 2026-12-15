@@ -15,6 +15,8 @@ const loanMigration = readFileSync("supabase/migrations/202612120003_loan_manage
 const cutoffMigration = readFileSync("supabase/migrations/202612130002_budget_payday_cutoffs.sql", "utf8");
 const splitSaveFixMigration = readFileSync("supabase/migrations/202612130003_fix_budget_split_save.sql", "utf8");
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
+const incomeManagement = readFileSync("src/components/income-management.tsx", "utf8");
+const incomeRoute = readFileSync("src/app/income/page.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
 const loansRoute = readFileSync("src/app/loans/page.tsx", "utf8");
@@ -37,8 +39,8 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /disabled=\{processing\}/);
   assert.doesNotMatch(component, /Remove the \$\{categoryKind\} category/);
   assert.doesNotMatch(component, /window\.confirm\(`Delete all/);
-  assert.match(component, /aria-label=\{`Remove \$\{source\.name\}`\}/);
-  assert.doesNotMatch(component, /onClick=\{\(\) => void deleteIncome\(source\)\}>Remove<\/button>/);
+  assert.match(incomeManagement, /aria-label=\{`Remove \$\{source\.name\}`\}/);
+  assert.doesNotMatch(incomeManagement, /onClick=\{\(\) => void deleteIncome\(source\)\}>Remove<\/button>/);
   assert.match(component, /Actual Spent/);
   assert.match(component, /Synced from Cards/);
   assert.match(component, /Credit card actuals update automatically from payments dated within the selected budget period\./);
@@ -334,6 +336,31 @@ test("Income vs Budget uses the same authoritative category actual-spending roll
   assert.match(component, /value=\{money\(actualSpendingTotal/);
 });
 
+test("income has its own page and menu item instead of a section in Overview", () => {
+  assert.doesNotMatch(component, /<h2>Income sources<\/h2>/);
+  assert.doesNotMatch(component, /budget_income_sources/);
+  assert.match(dashboard, /\{ id: "overview"[^\n]+\r?\n    \{ id: "income", title: "Income", icon: TrendingUp \},\r?\n    \{ id: "cards"/);
+  assert.match(dashboard, /income: "\/income"/);
+  assert.match(dashboard, /<IncomeManagement/);
+  assert.match(incomeRoute, /<DashboardRoute initialTab="income"/);
+  for (const heading of ["Income distribution", "Monthly income history", "Income sources", "Saved income snapshot"]) {
+    assert.match(incomeManagement, new RegExp(`<h2>${heading}</h2>`));
+  }
+});
+
+test("statement import runs in a dialog opened from the Cards statements section", () => {
+  assert.doesNotMatch(dashboard, /"import"/);
+  const statementsSection = dashboard.slice(
+    dashboard.indexOf('className="panel statement-panel"'),
+    dashboard.indexOf('className="dashboard-lower"'),
+  );
+  assert.equal(statementsSection.match(/onClick=\{openImport\}/g)?.length, 2);
+  const dialog = dashboard.slice(dashboard.indexOf("{showImport && <div"), dashboard.indexOf("{deleteTarget && <div"));
+  assert.match(dialog, /role="dialog" aria-modal="true"/);
+  assert.match(dialog, /className="import-steps"/);
+  assert.match(dialog, /<ReviewForm/);
+});
+
 test("loans live on their own /loans page while Budget keeps the synced loan allocations", () => {
   assert.doesNotMatch(component, /Loan Management/);
   assert.doesNotMatch(component, /<LoanManagement/);
@@ -343,10 +370,10 @@ test("loans live on their own /loans page while Budget keeps the synced loan all
   assert.match(component, /Synced from Loans/);
   assert.match(component, /loanAllocationForCategory/);
   assert.match(component, /loanActualForCategoryMonth/);
-  assert.match(dashboard, /\{ id: "cards", title: "Cards", icon: CreditCard \},\r?\n    \{ id: "loans", title: "Loans", icon: Landmark \},\r?\n    \{ id: "import"/);
+  assert.match(dashboard, /\{ id: "cards", title: "Cards", icon: CreditCard \},\r?\n    \{ id: "loans", title: "Loans", icon: Landmark \},\r?\n    \{ id: "groceries"/);
   assert.match(dashboard, /id === "loans" && activeLoanCount > 0 && <span className="nav-count"/);
   assert.match(dashboard, /<LoanManagement/);
-  assert.match(dashboard, /const loansPath = "\/loans"/);
+  assert.match(dashboard, /loans: "\/loans"/);
   assert.match(loansRoute, /<DashboardRoute initialTab="loans"/);
   assert.match(loanManagement, /<h1>Loan Management<\/h1>/);
   assert.match(loanManagement, /Track active loan balances, durations, and recurring payment schedules\./);

@@ -346,6 +346,13 @@ a { color: inherit; text-decoration: none; }
 .privacy-hint svg { flex: 0 0 auto; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 .delete-modal { width: min(100%, 490px); }
+.statement-import-modal { width: min(100%, 920px); }
+.statement-import-modal .import-steps { margin-top: 0; }
+.statement-import-modal .import-panel { padding: 0; }
+.statement-import-modal .global-error { margin: 0 0 12px; }
+.statement-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
+.statement-panel-actions .button { flex: 0 0 auto; white-space: nowrap; }
+.statement-panel .section-title > svg { flex: 0 0 auto; }
 .budget-category-delete { border-color: #aaccf8; box-shadow: 0 18px 60px rgba(35,58,87,0.24); }
 .budget-category-delete-heading { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: flex-start; gap: 10px; }
 .budget-category-delete-heading > span { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; background: #fff0ef; color: #b73737; }
@@ -836,6 +843,37 @@ a { color: inherit; text-decoration: none; }
   .loan-metric.paid > strong { color: #047857; }
   .loan-metric.remaining { border-color: #fde68a; background: #fffbeb; }
   .loan-metric.remaining > strong { color: #b45309; }
+  .income-management { grid-template-columns: minmax(0,1fr); }
+  .income-heading { margin-bottom: 0; }
+  .income-metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .income-metric-grid .loan-metric > strong { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .income-management .panel-heading p { margin: 3px 0 0 26px; color: #818185; font-size: 13px; }
+  .income-charts-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .income-distribution { display: grid; grid-template-columns: 180px minmax(0,1fr); align-items: center; gap: 20px; padding: 10px 4px 4px; }
+  .income-distribution .budget-expanded-donut-wrap { width: 180px; }
+  .income-distribution .budget-expanded-donut-center { max-width: 105px; }
+  .income-distribution .budget-expanded-donut-center span { font-size: 12px; }
+  .income-distribution .budget-expanded-donut-center strong { font-size: 14px; overflow-wrap: anywhere; }
+  .income-legend { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .income-legend li { display: grid; grid-template-columns: 9px minmax(0,1fr) auto 46px; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; color: #646468; font-size: 13px; }
+  .income-legend li.selected { background: #f3f3f6; }
+  .income-legend i { width: 9px; height: 9px; border-radius: 3px; }
+  .income-legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .income-legend strong { color: #424245; font-variant-numeric: tabular-nums; }
+  .income-legend small { color: #808084; font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  .income-history { display: flex; align-items: stretch; justify-content: space-around; gap: 4px; min-height: 190px; margin: 0; padding: 12px 0 0; list-style: none; }
+  .income-history li { position: relative; display: flex; min-width: 0; max-width: 96px; flex: 1; flex-direction: column; border-radius: 6px; outline: none; }
+  .income-history li:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  .income-history-plot { display: flex; height: 160px; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; padding-top: 22px; border-bottom: 1px solid #e4e4e8; }
+  .income-history-plot strong { color: #515155; font-size: 12px; white-space: nowrap; }
+  .income-history-plot i { display: block; width: 24px; min-height: 1px; flex: 0 0 auto; border-radius: 4px 4px 0 0; background: var(--accent); }
+  .income-history li:hover i { filter: brightness(1.12); }
+  .income-history li > span { padding-top: 6px; color: #717275; font-size: 12px; text-align: center; white-space: nowrap; }
+  .income-history-tooltip { position: absolute; bottom: calc(100% - 22px); left: 50%; z-index: 2; display: none; gap: 1px; padding: 6px 9px; border: 1px solid #e4e4e8; border-radius: 7px; background: white; box-shadow: 0 6px 18px rgba(35,58,87,.16); color: #717275; font-size: 12px; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+  .income-history-tooltip strong { color: #424245; font-size: 13px; }
+  .income-history li:hover .income-history-tooltip,.income-history li:focus-visible .income-history-tooltip { display: grid; }
+  .income-history li:first-child:not(:last-child) .income-history-tooltip { left: 0; transform: none; }
+  .income-history li:last-child:not(:first-child) .income-history-tooltip { right: 0; left: auto; transform: none; }
   .loan-table-panel { min-width: 0; padding: 0 12px 12px; }
   .loan-table-panel .panel-heading { margin: 0 -12px; border-bottom: 1px solid #f0f0f2; }
   .loan-table-panel .panel-heading > div > p { margin: 3px 0 0 26px; color: #818185; font-size: 13px; }
@@ -1031,14 +1069,11 @@ a { color: inherit; text-decoration: none; }
   .budget-metric.spending .budget-metric-badge { color: #b45309; }
   .budget-metric.spending > strong { color: #b45309; }
   .budget-main-grid { display: grid; grid-template-columns: 1fr; align-items: stretch; gap: 12px; }
-  .budget-left-column { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-self: start; gap: 12px; }
-  .budget-income-panel,.budget-summary-insights,.budget-allocation-panel { grid-column: auto; grid-row: auto; }
+  .budget-summary-insights,.budget-allocation-panel { grid-column: auto; grid-row: auto; }
   .budget-allocation-panel { min-height: 0; }
   .budget-section { min-width: 0; padding: 0 12px 12px; }
   .budget-section .panel-heading { margin: 0 -12px 8px; border-bottom: 1px solid #f0f0f2; }
   .budget-section .panel-heading .button { flex: 0 0 auto; }
-  .budget-income-total,.budget-plan-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #ededf0; border-radius: 7px; background: #fbfbfc; color: #6e6e72; font-size: 13px; }
-  .budget-income-total strong,.budget-plan-summary strong { color: #17559c; font-size: 15px; }
   .budget-income-snapshot { display: grid; gap: 4px; margin-top: 8px; padding: 9px 10px; border: 1px solid #ededf0; border-radius: 7px; background: #fbfdfb; }
   .budget-income-snapshot > strong { color: #17559c; font-size: 13px; }
   .budget-income-snapshot > span { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; color: #717175; font-size: 13px; }
@@ -1414,7 +1449,6 @@ a { color: inherit; text-decoration: none; }
     .budget-heading-actions .button { justify-content: center; }
     .budget-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .budget-main-grid { grid-template-columns: 1fr; }
-    .budget-left-column { grid-template-columns: 1fr; align-self: auto; }
     .budget-charts-grid { grid-template-columns: 1fr; }
     .budget-chart-card:last-child { grid-column: auto; }
     .budget-payment-row { gap: 8px; }
@@ -1526,8 +1560,10 @@ a { color: inherit; text-decoration: none; }
     .budget-subcategory-row .button,.budget-subcategory-row .text-button { min-height: 44px; }
     .budget-tab-bar { width: calc(100% + 22px); margin-right: -11px; margin-left: -11px; padding-right: 11px; padding-left: 11px; }
     .budget-tab-bar > button { min-height: 44px; }
-    .loan-heading { align-items: flex-start; }
-    .loan-heading > .button { min-height: 44px; }
+    .loan-heading,.income-heading { align-items: flex-start; }
+    .loan-heading > .button,.income-heading > .button { min-height: 44px; }
+    .income-metric-grid,.income-charts-grid { grid-template-columns: minmax(0,1fr); }
+    .income-distribution { grid-template-columns: minmax(0,1fr); gap: 10px; }
     .loan-summary-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
     .loan-toolbar { align-items: stretch; }
     .loan-table tbody tr { grid-template-columns: repeat(2,minmax(0,1fr)); }

@@ -119,6 +119,27 @@ export function monthlyIncomeTotals(sources: IncomeSource[]) {
     .map(([currency, amount]) => ({ currency, amount }));
 }
 
+export function startingAmountTotals(sources: IncomeSource[]) {
+  const amounts = new Map<string, number>();
+  for (const source of sources) {
+    if (source.active && source.starting_amount_enabled) {
+      amounts.set(source.currency, roundMoney((amounts.get(source.currency) ?? 0) + Number(source.starting_amount)));
+    }
+  }
+  return [...amounts.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([currency, amount]) => ({ currency, amount }));
+}
+
+/** Recurring income saved with each budget, oldest first, without starting or carried-forward amounts. */
+export function savedIncomeHistory(plans: BudgetPlan[], currency: string, limit = 6) {
+  return plans
+    .filter((plan) => plan.currency === currency)
+    .sort((left, right) => left.plan_month.localeCompare(right.plan_month))
+    .slice(-limit)
+    .map((plan) => ({ month: plan.plan_month.slice(0, 7), amount: roundMoney(Number(plan.recurring_income_snapshot)) }));
+}
+
 export function projectedPlanIncome({
   month,
   currency,

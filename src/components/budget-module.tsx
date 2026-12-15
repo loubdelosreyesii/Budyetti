@@ -48,11 +48,8 @@ import {
   subcategoryAssignment,
   validateSubcategoryDraft,
   nextBudgetPeriod,
-  incomeFrequencies,
-  incomeTypes,
   isValidAllocationInput,
   monthlyIncomeAmount,
-  monthlyIncomeTotals,
   projectedPlanIncome,
   roundMoney,
   allocationSplitFor,
@@ -68,9 +65,9 @@ import {
   type StartingAmountMode,
   type BudgetCategory,
   type BudgetPeriodRange,
-  type IncomeSource,
   type SubcategoryDraft,
 } from "@/lib/budget";
+import { chartColors, gradient, money, monthName } from "@/lib/budget-format";
 import type { BudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
 import { cardCycleSummary, cardStatementBreakdown, paymentsForStatement, phpMoney } from "@/lib/cards";
@@ -88,20 +85,6 @@ const splitModeLabels: Record<AllocationSplitMode, string> = {
   FULL_2ND: "100% 2nd",
   SPLIT_50_50: "50 / 50",
   CUSTOM: "Custom",
-};
-
-type IncomeDraft = {
-  id: string;
-  name: string;
-  income_type: string;
-  amount: string;
-  currency: string;
-  frequency: string;
-  starting_amount_enabled: boolean;
-  starting_amount: string;
-  starting_amount_month: string;
-  notes: string;
-  active: boolean;
 };
 
 type CategoryDraft = {
@@ -129,27 +112,6 @@ const iconOptions = [
   ["ticket", "Entertainment"],
   ["circle", "Other"],
 ];
-
-const chartColors = ["#006bd6", "#bf4800", "#248a3d", "#8944ab", "#4f52bd", "#ce6d72", "#24a69a"];
-
-function money(amount: number, currency: string) {
-  const safeAmount = Number.isFinite(amount) ? roundMoney(Object.is(amount, -0) ? 0 : amount) : 0;
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2,
-    }).format(safeAmount);
-  } catch {
-    return `${currency} ${safeAmount.toFixed(2)}`;
-  }
-}
-
-function monthName(month: string) {
-  if (!month) return "Selected month";
-  return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
-    .format(new Date(`${month}-01T00:00:00`));
-}
 
 function parseSavedActualAllocations(ownerId: string, month: string) {
   const stored = window.localStorage.getItem(`budyetti:budget-actuals:${ownerId}:${month}`);
@@ -188,51 +150,10 @@ function IconForCategory({ name }: { name: string }) {
   }
 }
 
-function createIncomeDraft(source?: IncomeSource, defaultCurrency = "PHP", currentMonth = ""): IncomeDraft {
-  return source
-    ? {
-        id: source.id,
-        name: source.name,
-        income_type: source.income_type,
-        amount: String(source.amount),
-        currency: source.currency,
-        frequency: source.frequency,
-        starting_amount_enabled: source.starting_amount_enabled,
-        starting_amount: String(source.starting_amount),
-        starting_amount_month: source.starting_amount_month,
-        notes: source.notes,
-        active: source.active,
-      }
-    : {
-        id: "",
-        name: "",
-        income_type: "salary",
-        amount: "",
-        currency: defaultCurrency,
-        frequency: "monthly",
-        starting_amount_enabled: false,
-        starting_amount: "0",
-        starting_amount_month: currentMonth,
-        notes: "",
-        active: true,
-      };
-}
-
 function createCategoryDraft(category?: BudgetCategory): CategoryDraft {
   return category
     ? { id: category.id, name: category.name, color: category.color, icon: category.icon, notes: category.notes }
     : { id: "", name: "", color: "#006bd6", icon: "circle", notes: "" };
-}
-
-function gradient(values: { value: number; color: string }[]) {
-  const total = values.reduce((sum, item) => sum + item.value, 0);
-  if (!total) return "conic-gradient(var(--chart-empty) 0% 100%)";
-  let position = 0;
-  return `conic-gradient(${values.filter((item) => item.value > 0).map((item) => {
-    const start = position;
-    position += item.value / total * 100;
-    return `${item.color} ${start}% ${position}%`;
-  }).join(", ")})`;
 }
 
 export function BudgetModule({
@@ -269,9 +190,7 @@ export function BudgetModule({
   const [cutoffView, setCutoffView] = useState<CutoffView>("all");
   const [splitEditor, setSplitEditor] = useState<{ id: string; label: string; total: number; cutoff1Amount?: string } | null>(null);
   const [showPaydayManager, setShowPaydayManager] = useState(false);
-  const [incomeDraft, setIncomeDraft] = useState<IncomeDraft>(createIncomeDraft());
   const [categoryDraft, setCategoryDraft] = useState<CategoryDraft>(createCategoryDraft());
-  const [showIncomeForm, setShowIncomeForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [openSplitDetails, setOpenSplitDetails] = useState<Set<string>>(new Set());
@@ -419,32 +338,6 @@ export function BudgetModule({
     : savedPaydayCutoffs;
   const savedPlanNotes = selectedPlan?.notes ?? "";
   const planNotes = planNotesState.month === selectedMonth ? planNotesState.value : savedPlanNotes;
-  const draftIncomeSource = {
-    id: incomeDraft.id || "__draft_income_source__",
-    user_id: data.incomeSources.find((source) => source.id === incomeDraft.id)?.user_id ?? "",
-    name: incomeDraft.name,
-    income_type: incomeDraft.income_type,
-    amount: Number(incomeDraft.amount) || 0,
-    currency: incomeDraft.currency,
-    frequency: incomeDraft.frequency,
-    starting_amount_enabled: incomeDraft.starting_amount_enabled,
-    starting_amount: Number(incomeDraft.starting_amount) || 0,
-    starting_amount_month: incomeDraft.starting_amount_month,
-    notes: incomeDraft.notes,
-    active: incomeDraft.active,
-    created_at: "",
-    updated_at: "",
-  } satisfies IncomeSource;
-  const draftIncomeSources = incomeDraft.id
-    ? data.incomeSources.map((source) => source.id === incomeDraft.id ? draftIncomeSource : source)
-    : [...data.incomeSources, draftIncomeSource];
-  const incomeDraftProjection = projectedPlanIncome({
-    month: selectedMonth,
-    currency: planCurrency,
-    mode: startingAmountMode,
-    plans: data.plans,
-    incomeSources: draftIncomeSources,
-  });
   const actuals = useMemo(
     () => calculateBudgetActuals({ month: selectedMonth, currency: defaultCurrency, ...data }),
     [data, defaultCurrency, selectedMonth],
@@ -610,65 +503,6 @@ export function BudgetModule({
 
   function showMessage(message: string) {
     setNotice(message);
-  }
-
-  async function saveIncome(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const amount = Number(incomeDraft.amount);
-    if (!incomeDraft.name.trim() || !Number.isFinite(amount) || amount <= 0) {
-      setError("Enter an income name and an amount greater than zero.");
-      return;
-    }
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
-      setError("Connect Supabase to save income sources.");
-      return;
-    }
-    setSaving(true);
-    setError("");
-    const payload = {
-      name: incomeDraft.name.trim(),
-      income_type: incomeDraft.income_type,
-      amount,
-      currency: incomeDraft.currency,
-      frequency: incomeDraft.frequency,
-      starting_amount_enabled: incomeDraft.starting_amount_enabled,
-      starting_amount: Number(incomeDraft.starting_amount) || 0,
-      notes: incomeDraft.notes.trim(),
-      active: incomeDraft.active,
-    };
-    const result = incomeDraft.id
-      ? await supabase.from("budget_income_sources").update(payload).eq("id", incomeDraft.id)
-      : await (async () => {
-          const { data: { user }, error: userError } = await supabase.auth.getUser();
-          if (userError || !user) return { error: userError ?? new Error("Sign in to save income sources.") };
-          return supabase.from("budget_income_sources").insert({ ...payload, user_id: user.id });
-        })();
-    if (result.error) {
-      setError(result.error.message);
-    } else {
-      setShowIncomeForm(false);
-      setIncomeDraft(createIncomeDraft());
-      await onRefresh();
-      showMessage("Income source saved.");
-    }
-    setSaving(false);
-  }
-
-  async function deleteIncome(source: IncomeSource) {
-    if (!window.confirm(`Remove "${source.name}" from your income sources?`)) return;
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
-      setError("Connect Supabase to update income sources.");
-      return;
-    }
-    setError("");
-    const { error: deleteError } = await supabase.from("budget_income_sources").delete().eq("id", source.id);
-    if (deleteError) setError(deleteError.message);
-    else {
-      await onRefresh();
-      showMessage("Income source removed.");
-    }
   }
 
   async function saveCategory(event: React.FormEvent<HTMLFormElement>) {
@@ -1093,7 +927,6 @@ export function BudgetModule({
     source,
     monthlyAmount: monthlyIncomeAmount(Number(source.amount), source.frequency),
   }));
-  const incomeCurrencyTotals = monthlyIncomeTotals(data.incomeSources);
   const planIncomeDistribution = selectedPlan
     ? data.incomeSnapshots
         .filter((source) => source.plan_id === selectedPlan.id)
@@ -1324,7 +1157,7 @@ export function BudgetModule({
         <button type="button" className={budgetTab === "plan" ? "active" : ""} onClick={() => { setBudgetTab("plan"); window.history.replaceState(null, "", window.location.pathname); }}><WalletCards size={14} /> Budget Plan</button>
         <button type="button" className={budgetTab === "analytics" ? "active" : ""} onClick={() => { setBudgetTab("analytics"); window.history.replaceState(null, "", `${window.location.pathname}?tab=analytics`); }}><TrendingUp size={14} /> Debt Snowball / Analytics</button>
       </nav>
-      {previewMode && <div className="budget-info" role="status">Sign in to save income sources and monthly budget plans.</div>}
+      {previewMode && <div className="budget-info" role="status">Sign in to save monthly budget plans.</div>}
       {loading && <section className="panel budget-loading"><span className="spinner" />Loading budget data…</section>}
       {dataError && <div className="budget-error" role="alert">{dataError}</div>}
       {error && <div className="toast toast-error" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}
@@ -1395,19 +1228,6 @@ export function BudgetModule({
       </section>
 
       <div className="budget-main-grid">
-        <div className="budget-left-column">
-          <section className="panel budget-section budget-income-panel">
-            <div className="panel-heading"><div className="section-title"><TrendingUp size={18} /><h2>Income sources</h2></div><button className="button secondary small" disabled={previewMode} onClick={() => { setIncomeDraft(createIncomeDraft(undefined, defaultCurrency, `${currentDate.slice(0, 7)}-01`)); setShowIncomeForm(true); }}><Plus size={14} /> Add income</button></div>
-            <div className="budget-income-total"><span>Total recurring monthly income</span><strong>{incomeCurrencyTotals.length ? incomeCurrencyTotals.map((row) => money(row.amount, row.currency)).join(" · ") : money(0, defaultCurrency)}</strong></div>
-            {selectedPlan && <div className="budget-income-snapshot"><strong>Saved income snapshot · {selectedPlan.currency}</strong>{planIncomeDistribution.map((source, index) => <span key={`${source.name}-${index}`}>{source.name}<b>{money(source.monthlyAmount, selectedPlan.currency)}</b></span>)}<span>Starting amounts<b>{money(Number(selectedPlan.starting_amount_snapshot), selectedPlan.currency)}</b></span><span>Carried forward<b>{money(Number(selectedPlan.carry_forward_snapshot), selectedPlan.currency)}</b></span></div>}
-            {monthlySourceRows.length ? <div className="budget-source-list">{monthlySourceRows.map(({ source, monthlyAmount }) => <article className={!source.active ? "budget-source inactive" : "budget-source"} key={source.id}>
-              <div className="budget-source-copy"><strong>{source.name}</strong><span>{incomeTypes.find(([value]) => value === source.income_type)?.[1] ?? source.income_type} · {source.frequency}</span>{source.starting_amount_enabled && <small>Starting amount · {money(Number(source.starting_amount), source.currency)}</small>}{source.notes && <small>{source.notes}</small>}</div>
-              <div className="budget-source-value"><strong>{money(monthlyAmount, source.currency)}</strong><small>per month{!source.active ? " · inactive" : ""}</small></div>
-              <div className="budget-source-actions"><button className="icon-button" disabled={previewMode} aria-label={`Edit ${source.name}`} onClick={() => { setIncomeDraft(createIncomeDraft(source)); setShowIncomeForm(true); }}><PencilLine size={15} /></button><button className="icon-button danger-text" disabled={previewMode} aria-label={`Remove ${source.name}`} title={`Remove ${source.name}`} onClick={() => void deleteIncome(source)}><Trash2 size={15} /></button></div>
-            </article>)}</div> : <p className="budget-empty-copy">Add income sources to calculate monthly income.</p>}
-          </section>
-        </div>
-
         <section className="panel budget-section budget-allocation-panel">
           <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see actual spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="text-button danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}>Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
           <form onSubmit={(event) => void savePlan(event)}>
@@ -1698,21 +1518,6 @@ export function BudgetModule({
         </section>)}</div>
         <p className="budget-reference-note">Unassigned income and carry-forward funds are divided evenly between cutoffs.</p>
         <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setPaydayDraftState({ month: "", values: [] })}>Reset</button><button type="button" className="button primary" onClick={() => setShowPaydayManager(false)}>Done</button></div>
-      </section></div>}
-
-      {showIncomeForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowIncomeForm(false); }}><section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-income-title">
-        <div className="modal-heading"><div><h2 id="budget-income-title">{incomeDraft.id ? "Edit income source" : "Add income source"}</h2><p>{incomeDraft.id ? `This source is saved in ${incomeDraft.currency}.` : `New sources use your workspace default currency (${defaultCurrency}).`}</p></div><button className="icon-button" onClick={() => setShowIncomeForm(false)} aria-label="Close"><X size={18} /></button></div>
-        <form className="form-stack" onSubmit={(event) => void saveIncome(event)}>
-          <label className="form-field">Income name<input required maxLength={100} value={incomeDraft.name} onChange={(event) => setIncomeDraft({ ...incomeDraft, name: event.target.value })} placeholder="Primary salary" /></label>
-          <div className="form-grid"><label className="form-field">Income type<select value={incomeDraft.income_type} onChange={(event) => setIncomeDraft({ ...incomeDraft, income_type: event.target.value })}>{incomeTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="form-field">Frequency<select value={incomeDraft.frequency} onChange={(event) => setIncomeDraft({ ...incomeDraft, frequency: event.target.value })}>{incomeFrequencies.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
-          <label className="form-field">Amount ({incomeDraft.currency})<input required type="number" min="0.01" step="0.01" value={incomeDraft.amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, amount: event.target.value })} /></label>
-          <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.starting_amount_enabled} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount_enabled: event.target.checked, starting_amount_month: event.target.checked ? `${currentDate.slice(0, 7)}-01` : incomeDraft.starting_amount_month })} /> Include a starting budget amount</label>
-          {incomeDraft.starting_amount_enabled && <label className="form-field">Starting budget amount ({incomeDraft.currency})<input required type="number" min="0" step="0.01" value={incomeDraft.starting_amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount: event.target.value, starting_amount_month: `${currentDate.slice(0, 7)}-01` })} /><small>Available from {monthName(currentDate.slice(0, 7))}. Carry-forward adds it once; monthly reset adds it each month.</small></label>}
-          <div className="budget-income-projection"><span>Recurring monthly amount</span><strong>{money(monthlyIncomeAmount(Number(incomeDraft.amount) || 0, incomeDraft.frequency), incomeDraft.currency)}</strong><span>Projected available funds · {monthName(selectedMonth)}</span><strong>{money(incomeDraftProjection.available, planCurrency)}</strong></div>
-          <label className="form-field">Notes<input maxLength={500} value={incomeDraft.notes} onChange={(event) => setIncomeDraft({ ...incomeDraft, notes: event.target.value })} /></label>
-          <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.active} onChange={(event) => setIncomeDraft({ ...incomeDraft, active: event.target.checked })} /> Active income source</label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowIncomeForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save income"}</button></div>
-        </form>
       </section></div>}
 
       {deleteSubcategoryTarget && <SubcategoryDeleteDialog
@@ -2142,7 +1947,7 @@ export function CardPaymentsPanel({
   );
 }
 
-function InteractiveDonut({
+export function InteractiveDonut({
   items,
   total,
   currency,
@@ -2173,7 +1978,7 @@ function InteractiveDonut({
           0,
         );
         return <circle
-          key={item.name}
+          key={`${item.name}-${index}`}
           className={index === selectedIndex ? "selected" : ""}
           cx="90"
           cy="90"

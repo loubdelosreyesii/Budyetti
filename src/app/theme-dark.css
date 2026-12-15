@@ -425,6 +425,19 @@
 :root.dark .loan-metric.paid > strong { color: #6dcaa5; }
 :root.dark .loan-metric.remaining { border-color: #443903; background: #221f10; }
 :root.dark .loan-metric.remaining > strong { color: #f58e52; }
+:root.dark .income-management .panel-heading p { color: #909094; }
+:root.dark .income-legend li { color: #aaaaae; }
+:root.dark .income-legend li.selected { background: #1b1b1e; }
+:root.dark .income-legend strong { color: #cbcbcf; }
+:root.dark .income-legend small { color: #919195; }
+:root.dark .income-history li { outline: none; }
+:root.dark .income-history li:focus-visible { box-shadow: 0 0 0 2px var(--accent--border); }
+:root.dark .income-history-plot { border-bottom: 1px solid #3a3a3c; }
+:root.dark .income-history-plot strong { color: #bcbcc0; }
+:root.dark .income-history-plot i { background: var(--accent); }
+:root.dark .income-history li > span { color: #9c9ea1; }
+:root.dark .income-history-tooltip { border: 1px solid #3a3a3c; background: #202020; box-shadow: 0 6px 18px rgba(35,58,87,.16); color: #9c9ea1; }
+:root.dark .income-history-tooltip strong { color: #cbcbcf; }
 :root.dark .loan-table-panel .panel-heading { border-bottom: 1px solid #353536; }
 :root.dark .loan-table-panel .panel-heading > div > p { color: #909094; }
 :root.dark .loan-segmented { border: 1px solid #39393c; background: #1d1d1f; }
@@ -552,8 +565,6 @@
 :root.dark .budget-metric.spending .budget-metric-badge { color: #f58e52; }
 :root.dark .budget-metric.spending > strong { color: #f58e52; }
 :root.dark .budget-section .panel-heading { border-bottom: 1px solid #353536; }
-:root.dark .budget-income-total, :root.dark .budget-plan-summary { border: 1px solid #363637; background: #1f1f1f; color: #a0a0a5; }
-:root.dark .budget-income-total strong, :root.dark .budget-plan-summary strong { color: #93c1fd; }
 :root.dark .budget-income-snapshot { border: 1px solid #363637; background: #1e201e; }
 :root.dark .budget-income-snapshot > strong { color: #93c1fd; }
 :root.dark .budget-income-snapshot > span { color: #9e9ea2; }

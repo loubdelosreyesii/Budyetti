@@ -42,6 +42,8 @@ import {
   type BudgetPlan,
   type CardPayment,
   type GroceryCart,
+  savedIncomeHistory,
+  startingAmountTotals,
   type IncomeSource,
   type SubcategoryDraft,
   roundMoney,
@@ -67,6 +69,30 @@ test("monthly income totals remain separated by saved currency", () => {
     { currency: "PHP", amount: 80000 },
     { currency: "USD", amount: 500 },
   ]);
+});
+
+test("starting amount totals use enabled amounts from active sources per currency", () => {
+  const source = (values: Partial<IncomeSource>) => ({ active: true, starting_amount_enabled: true, currency: "PHP", starting_amount: 0, ...values }) as IncomeSource;
+  assert.deepEqual(startingAmountTotals([
+    source({ starting_amount: 5000 }),
+    source({ starting_amount: 250.5 }),
+    source({ starting_amount: 100, currency: "USD" }),
+    source({ starting_amount: 900, active: false }),
+    source({ starting_amount: 900, starting_amount_enabled: false }),
+  ]), [{ currency: "PHP", amount: 5250.5 }, { currency: "USD", amount: 100 }]);
+});
+
+test("income history keeps the latest six budgets of one currency in month order", () => {
+  const plan = (month: number, currency = "PHP") => ({
+    plan_month: `2026-0${month}-01`,
+    currency,
+    recurring_income_snapshot: month * 1000,
+    income_snapshot: 999999,
+  }) as BudgetPlan;
+  const plans = [plan(8), plan(3), plan(1), plan(2), plan(5), plan(4), plan(7), plan(6), plan(9, "USD")];
+  assert.deepEqual(savedIncomeHistory(plans, "PHP"), [3, 4, 5, 6, 7, 8].map((month) => ({ month: `2026-0${month}`, amount: month * 1000 })));
+  assert.equal(plans[0].plan_month, "2026-08-01");
+  assert.deepEqual(savedIncomeHistory([], "PHP"), []);
 });
 
 test("projected plan income adds starting amounts once or resets them monthly", () => {
