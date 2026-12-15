@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="/brand/budyetti-icon-192.png">
 <link rel="apple-touch-icon" href="/apple-icon.png">
 <title>Budyetti — Payday &amp; Cutoff Budget Planner</title>
-<meta name="claude:search" content="Product landing page and interactive tour for Budyetti, a semi-monthly payday budgeting app for Philippine peso pay cycles. Visitors switch between All Month, 1st Cutoff and 2nd Cutoff views, adjust the payday split, explore donut charts and simulate spending on a category card. Clean light showroom style with blue accents, rounded tiles and tabular peso figures. Also a SaaS marketing site, budget planner demo or cash-flow app showcase.">
+<meta name="claude:search" content="Product landing page and interactive tour for Budyetti, a semi-monthly payday budgeting app for Philippine peso pay cycles. Visitors switch between All Month, 1st Cutoff and 2nd Cutoff views, adjust the payday split, explore donut charts and try a shared grocery list that syncs between two people. Clean light showroom style with blue accents, rounded tiles and tabular peso figures. Also a SaaS marketing site, budget planner demo or cash-flow app showcase.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -174,7 +174,6 @@ tr:last-child td{border-bottom:0}
 
 /* category card */
 .cc{background:var(--s1);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
-.cc.big{background:var(--card);padding:18px 20px;box-shadow:var(--frame);border:1px solid var(--line2)}
 .r1{display:flex;align-items:center;gap:10px}
 .cic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--pc);color:var(--onpc)}
 .r1 .nm{flex:1;display:flex;flex-direction:column;gap:4px}
@@ -185,18 +184,13 @@ tr:last-child td{border-bottom:0}
 .r2 span{display:block;font-size:.74rem;color:var(--mute);white-space:nowrap}
 .r2 b{display:block;font-size:.98rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r2 .rem b{font-weight:700;color:var(--pos)}.r2 .rem.bad b{color:var(--err)}.r2 .rem.warn b{color:var(--warn)}
-.r3{display:flex;flex-direction:column;gap:6px}
-.r3 .bar i.warn{background:var(--warn)}.r3 .bar i.bad{background:var(--err)}
-.r3 small{color:var(--mute);font-size:.8rem;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .drw{background:var(--card);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.cc.big .drw{background:var(--s1)}
 .drw .r2{padding-bottom:10px;border-bottom:1px solid var(--line2)}
 .drw .r2:last-child{border:0;padding:0}
 .subs{display:flex;flex-direction:column;gap:6px;font-size:.86rem}
 .subs div{display:flex;justify-content:space-between;gap:8px}
 .subs b{font-weight:600;font-variant-numeric:tabular-nums}
 @container (max-width:420px){.cc .tags .tg{display:none}}
-@media(max-width:480px){.cc.big .tags .tg:nth-child(n+2){display:none}}
 
 /* section 3 */
 .demo{display:grid;gap:clamp(20px,3vw,36px);grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}
@@ -207,6 +201,29 @@ tr:last-child td{border-bottom:0}
 .anat li{background:var(--card);border-radius:18px;padding:18px 20px}
 .anat h3{font-size:1.05rem;margin-bottom:6px;display:flex;align-items:center;gap:8px}
 .anat p{color:var(--mute);font-size:.93rem}
+.ginv{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line2);border-radius:18px;padding:14px 18px}
+.ginv small{display:block;color:var(--mute);font-size:.78rem}
+.ginv b{font:700 1.45rem/1.2 var(--hf);letter-spacing:.14em}
+.gdot{width:7px;height:7px;border-radius:50%;background:var(--pos)}
+.gpair{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@container (min-width:560px){.gpair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gp{background:var(--card);border:1px solid var(--line2);border-radius:24px;box-shadow:var(--frame);padding:16px 12px 14px}
+.gph{display:flex;align-items:center;gap:10px;padding:0 6px 12px}
+.gph h3{font-size:1.02rem}.gph small{color:var(--mute);font-size:.78rem}
+.gav{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--pc);color:var(--onpc);font-weight:600;font-size:.85rem}
+.gav.co{background:var(--wc);color:var(--warn)}
+.gi{width:100%;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 6px;border:0;border-top:1px solid var(--line2);background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.gi:hover{background:var(--s1)}
+.gi strong{display:block;font-size:.92rem;font-weight:600;line-height:1.35}
+.gi small{display:block;color:var(--mute);font-size:.78rem;font-variant-numeric:tabular-nums}
+.gi small.up{color:var(--warn);font-weight:500}
+.gi .chip{flex:none}
+.gi.flash{animation:gflash 1.4s var(--e)}
+@keyframes gflash{from{background:var(--posc)}to{background:transparent}}
+.gtot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid var(--line2);padding:12px 6px 0;font-size:.82rem;color:var(--mute)}
+.gtot b{font:700 1.1rem var(--hf);color:var(--ink);font-variant-numeric:tabular-nums}
+.gnote{color:var(--mute);font-size:.93rem}.gnote strong{color:var(--ink);font-weight:600}
+#gAdd:disabled{background:var(--s2);color:var(--mute);cursor:default;transform:none}
 
 /* features */
 .feat{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -228,7 +245,7 @@ tr:last-child td{border-bottom:0}
 .close .btn2{background:rgb(255 255 255 / .16);color:#fff}.close .btn2:hover{background:rgb(255 255 255 / .26)}
 footer{background:var(--s1);color:var(--mute);font-size:.88rem;padding-block:32px;text-align:center}
 footer strong{color:var(--ink);font-family:var(--hf);display:block;margin-bottom:4px;font-size:1rem}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 <script>
 (function(){var k="budyetti-theme",d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");
@@ -245,7 +262,7 @@ apply();m.addEventListener("change",apply);addEventListener("storage",function(e
       <div class="navl">
         <a href="#cutoff-architecture">Payday Splits</a>
         <a href="#interactive-tour">Live Tour</a>
-        <a href="#category-cards">Category Cards</a>
+        <a href="#shared-groceries">Shared Groceries</a>
         <a href="#features">Capabilities</a>
         <button type="button" class="ib themebtn" id="themeBtn"></button>
         <a class="qbtn" href="/auth">Sign in</a>
@@ -349,33 +366,38 @@ apply();m.addEventListener("change",apply);addEventListener("storage",function(e
     </div>
   </section>
 
-  <section class="band alt" id="category-cards" aria-labelledby="cat-h">
+  <section class="band alt" id="shared-groceries" aria-labelledby="groc-h">
     <div class="wrap">
       <div class="stackhead">
-        <span class="eyebrow">Compact category cards</span>
-        <h2 id="cat-h">Two rows to scan. One tap for the detail.</h2>
-        <p class="lede">Each category shows what you planned, what you've spent and what's left. Record a spend below and watch the card react.</p>
+        <span class="eyebrow">Shared grocery lists</span>
+        <h2 id="groc-h">One list. Every cart in sync.</h2>
+        <p class="lede">Share a 6-character code and shop the same grocery list together. When one of you adds an item or drops it in the cart, the other sees it moments later.</p>
       </div>
       <div class="demo">
         <div class="demol">
-          <div class="dctrl">
-            <div class="seg" role="group" aria-label="Card layout">
-              <button type="button" data-view="compact" aria-pressed="true">2-Row Compact</button>
-              <button type="button" data-view="detail" aria-pressed="false">3-Row Detailed</button>
-            </div>
+          <div class="ginv">
+            <div><small>Sample invite code</small><b>KTN4M7</b></div>
+            <div class="tags"><span class="chip ok"><i class="gdot"></i>Live</span><span class="chip"><i data-i="users" data-s="14"></i>2 online</span></div>
           </div>
-          <div id="demoCard"></div>
-          <div class="dctrl">
-            <button type="button" class="btn" id="simBtn">Simulate ₱4,250.00 spend</button>
-            <button type="button" class="btn2" id="simReset">Reset spending</button>
+          <div class="gpair">
+            <section class="gp" id="gAna" aria-label="Ana's list"></section>
+            <section class="gp" id="gMarco" aria-label="Marco's list"></section>
           </div>
-          <p class="msg" id="demoMsg" aria-live="polite"></p>
+          <div class="dctrl">
+            <button type="button" class="btn" id="gAdd">Add an item as Marco</button>
+            <button type="button" class="btn2" id="gReset">Reset list</button>
+          </div>
+          <p class="msg" id="gMsg" aria-live="polite">Tap any item on either list and watch the other one follow.</p>
         </div>
-        <ol class="anat">
-          <li><h3><span class="mk">1</span>Row 1: who and how</h3><p>Category icon and name, tracking chips such as From subcategories and Auto-tracked, a status pill (On track, Nearly full, Over budget) and quick actions to expand, edit or delete.</p></li>
-          <li><h3><span class="mk">2</span>Row 2: the three numbers</h3><p>Allocated, Actual Spent and Remaining line up in three columns. Remaining is bold and green while you're within budget, and turns orange, then red, as you approach or pass it.</p></li>
-          <li><h3><span class="mk">3</span>Drawer: cutoff split on demand</h3><p>Expand to see how much comes from the 1st and 2nd Cutoff, the split mode (From items) and each subcategory, without crowding the list.</p></li>
-        </ol>
+        <div class="demol">
+          <ol class="anat">
+            <li><h3><span class="mk">1</span>Share a code, start together</h3><p>Generate a code and send it. Your co-author enters it to join, with no Budyetti account needed.</p></li>
+            <li><h3><span class="mk">2</span>Edit side by side</h3><p>Both of you can add, edit and tick off items, and see who is online and which item they're editing.</p></li>
+            <li><h3><span class="mk">3</span>Updates reach everyone</h3><p>Changes, quantities and the cart total sync to every screen, with no need to resend the list.</p></li>
+          </ol>
+          <p class="gnote"><strong>You stay in control.</strong> Co-authors see grocery items only, never your budget. Choose 30 minutes to 24 hours of access and up to 10 co-authors.</p>
+          <div><a class="link" href="/auth/co-author">Have a code? Join a list</a></div>
+        </div>
       </div>
     </div>
   </section>
@@ -406,7 +428,7 @@ apply();m.addEventListener("change",apply);addEventListener("storage",function(e
       <div class="actions">
         <a class="btn" href="/auth">Get started</a>
         <a class="btn2" href="#interactive-tour">Back to the live tour</a>
-        <a class="btn2" href="#category-cards">Jump to category cards</a>
+        <a class="btn2" href="#shared-groceries">See shared groceries</a>
       </div>
     </div>
   </section>
@@ -422,6 +444,9 @@ apply();m.addEventListener("change",apply);addEventListener("storage",function(e
 <script>
 {
 const P={
+users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+cart:'<path d="M3 4h2.5l2.2 11h10l2-8H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>',
 wallet:'<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-4v4"/><circle cx="16.5" cy="13.5" r="1.2"/>',
 card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
 car:'<path d="M3 17v-4l2.2-5.5A2 2 0 0 1 7 6h10a2 2 0 0 1 1.8 1.5L21 13v4H3z"/><path d="M3 13h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
@@ -447,7 +472,7 @@ const base=()=>[
  {id:'car',name:'MG ZS Car Loan',ic:'car',col:'var(--d2)',mode:'2nd Cutoff',tags:['Fixed schedule','Auto-tracked'],c1:0,c2:18500,s1:0,s2:0,subs:[['Monthly amortization',18500]]},
  {id:'ut',name:'Utilities',ic:'zap',col:'var(--d3)',mode:'From items',tags:['From subcategories','Auto-tracked'],c1:4375.58,c2:5833,s1:1899,s2:0,subs:[['Fiber internet',1899],['Water &amp; condo dues',3776.58],['Electricity',4533]]},
  {id:'le',name:'Living &amp; Essentials',ic:'bag',col:'var(--d4)',mode:'Payday rule',tags:['From subcategories'],c1:8000,c2:17500,s1:3270,s2:0,subs:[['Groceries &amp; pantry',14000],['Fuel &amp; transport',6500],['Household',5000]]}];
-const S={h:'all',inc:I0,r:.5,cats:base(),dense:false,callouts:true,view:'compact',open:new Set(['demo-cc']),bd:false};
+const S={h:'all',inc:I0,r:.5,cats:base(),dense:false,callouts:true,open:new Set(),bd:false};
 
 const fmt=n=>(n<-.004?'−':'')+'₱'+Math.abs(n).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const $=id=>document.getElementById(id);
@@ -483,8 +508,8 @@ const donut=seg=>{const r=46,C=2*Math.PI*r,t=seg.reduce((s,x)=>s+Math.max(0,x.v)
 const legend=rows=>rows.map(r=>`<div class="lr"><span class="l"><i class="dot" style="background:${r.c}"></i><span>${r.n}</span></span><span class="v"><b>${fmt(r.v)}</b><em>${r.p.toFixed(1)}%</em></span></div>`).join('');
 
 const ccard=(c,h,key,o={})=>{
-  const a=al(c,h),s=sp(c,h),rem=a-s,[st,cls]=status(a,s),open=S.open.has(key),pct=a>0?Math.min(100,s/a*100):(s>0?100:0);
-  return `<article class="cc${o.big?' big':''}">
+  const a=al(c,h),s=sp(c,h),rem=a-s,[st,cls]=status(a,s),open=S.open.has(key);
+  return `<article class="cc">
   <div class="r1"><span class="cic" style="${c.id==='cc'?'':`background:color-mix(in srgb,${c.col} 14%,transparent);color:${c.col}`}">${ico(c.ic,19)}</span>
     <div class="nm"><h3>${c.name}</h3><div class="tags">${c.tags.map(t=>`<span class="chip tg">${t}</span>`).join('')}<span class="chip ${cls}">${st}</span></div></div>
     <div class="acts">
@@ -493,7 +518,6 @@ const ccard=(c,h,key,o={})=>{
       <button type="button" class="ib" data-act="del" data-name="${c.name}" data-msg="${o.msg}" aria-label="Delete ${c.name}">${ico('trash',17)}</button>
     </div></div>
   <div class="r2"><div><span>Allocated</span><b>${fmt(a)}</b></div><div><span>Actual Spent</span><b>${fmt(s)}</b></div><div class="rem ${cls==='bad'||cls==='warn'?cls:''}"><span>Remaining</span><b>${fmt(rem)}</b></div></div>
-  ${o.detail?`<div class="r3"><div class="bar"><i class="${cls}" style="width:${pct.toFixed(1)}%"></i></div><small><span>${pct.toFixed(1)}% of allocation used</span><span>${h==='all'?'All Month':h==='c1'?'1st Cutoff':'2nd Cutoff'} view</span></small></div>`:''}
   ${open?`<div class="drw"><div class="r2"><div><span>1st Cutoff</span><b>${fmt(c.c1)}</b></div><div><span>2nd Cutoff</span><b>${fmt(c.c2)}</b></div><div><span>Split Mode</span><b>${c.mode}</b></div></div>
     <div class="subs">${c.subs.map(([n,v])=>`<div><span>${n}</span><b>${fmt(v)}</b></div>`).join('')}</div></div>`:''}
   </article>`};
@@ -528,7 +552,6 @@ const render=()=>{
     return `<tr><td><b>${c.name}</b></td><td>${c.mode}</td><td class="r">${fmt(c.c1)}</td><td class="r">${fmt(c.c2)}</td><td class="r"><b>${fmt(c.c1+c.c2)}</b></td><td class="r">${fmt(c.s1+c.s2)}</td><td class="r" style="font-weight:600;color:${r<0?'var(--err)':'var(--pos)'}">${fmt(r)}</td></tr>`}).join('');
   $('tourCats').innerHTML=S.cats.map(c=>ccard(c,S.h,'tour-'+c.id,{msg:'tourMsg'})).join('');
 
-  $('demoCard').innerHTML=ccard(S.cats[0],'all','demo-cc',{big:1,detail:S.view==='detail',msg:'demoMsg'});
   $('cmpBody').innerHTML=['all','c1','c2'].map(k=>{const y=m[k];
     return `<tr><td>${y.label}${k==='all'?'':` <span class="chip">${y.sub.split(' ')[0]}</span>`}</td><td class="r">${fmt(y.inc)}</td><td class="r">${fmt(y.al)}</td><td class="r" style="font-weight:700;color:${y.un<0?'var(--err)':'var(--pos)'}">${fmt(y.un)}</td><td class="r"><span class="rate"><span class="bar"><i style="width:${Math.min(100,y.rate).toFixed(1)}%"></i></span>${y.rate.toFixed(1)}% allocated</span></td></tr>`}).join('');
 };
@@ -542,7 +565,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.h&&(t.closest('#hzSeg')||t.closest('#splits'))){setH(t.dataset.h);return}
   if(t.dataset.dense){S.dense=t.dataset.dense==='1';press('[data-dense]','dense',t.dataset.dense);render();return}
   if(t.dataset.dev){$('stage').classList.toggle('mob',t.dataset.dev==='mob');press('[data-dev]','dev',t.dataset.dev);return}
-  if(t.dataset.view){S.view=t.dataset.view;press('[data-view]','view',S.view);render();return}
+  if(t.dataset.g){toggleGrocery(t.dataset.g,t.dataset.id);return}
   const a=t.dataset.act;
   if(a==='exp'){const k=t.dataset.key;S.open.has(k)?S.open.delete(k):S.open.add(k);render();
     const nb=document.querySelector(`[data-act="exp"][data-key="${k}"]`);if(nb)nb.focus();return}
@@ -560,9 +583,42 @@ $('sched').addEventListener('change',e=>{document.querySelectorAll('[data-sched]
 $('payReset').addEventListener('click',()=>{S.inc=I0;S.r=.5;$('inc').value='90817.79';$('ratio').value='50';$('sched').selectedIndex=0;$('payErr').textContent='';
   document.querySelectorAll('[data-sched]').forEach(s=>s.textContent='15th & 30th paydays');render()});
 $('bdBtn').addEventListener('click',e=>{S.bd=!S.bd;$('bd').hidden=!S.bd;e.currentTarget.setAttribute('aria-expanded',S.bd);e.currentTarget.textContent=S.bd?'Hide breakdown':'Show breakdown'});
-$('simBtn').addEventListener('click',()=>{const c=S.cats[0];c.s1+=4250;render();
-  const rem=c.c1+c.c2-c.s1-c.s2;$('demoMsg').textContent=`Recorded ₱4,250.00 on Credit Cards (1st Cutoff). Remaining is now ${fmt(rem)}: ${status(c.c1+c.c2,c.s1+c.s2)[0].toLowerCase()}.`});
-$('simReset').addEventListener('click',()=>{const c=S.cats[0];c.s1=0;c.s2=0;render();$('demoMsg').textContent='Spending reset. Credit Cards is back to ₱27,500.00 remaining.'});
+/* shared grocery demo: each person has their own copy, and changes reach the other after a short delay */
+const WHO={ana:{n:'Ana',role:'Owner',el:'gAna',other:'marco'},marco:{n:'Marco',role:'Co-author',el:'gMarco',other:'ana'}};
+const MILK={id:'milk',name:'Fresh milk',qty:2,unit:'L',price:98,cart:false};
+const groceries=()=>[
+ {id:'rice',name:'Jasmine rice',qty:5,unit:'kg',price:58,cart:true},
+ {id:'eggs',name:'Eggs',qty:1,unit:'tray',price:245,cart:false},
+ {id:'chicken',name:'Chicken breast',qty:1.5,unit:'kg',price:220,cart:false},
+ {id:'bananas',name:'Bananas',qty:2,unit:'kg',price:85,cart:false}].map(i=>({...i,seq:0}));
+const G={seq:0,timers:new Set(),lists:{},pending:{}};
+const resetGrocery=()=>{G.timers.forEach(clearTimeout);G.timers.clear();G.lists={ana:groceries(),marco:groceries()};G.pending={ana:[],marco:[]}};
+
+const renderGrocery=flash=>{
+  const f=document.activeElement,key=f&&f.dataset.g?[f.dataset.g,f.dataset.id]:null;
+  Object.entries(WHO).forEach(([k,w])=>{
+    const list=G.lists[k],from=WHO[w.other].n,busy=id=>G.pending[k].includes(id);
+    $(w.el).innerHTML=`<div class="gph"><span class="gav${k==='marco'?' co':''}" aria-hidden="true">${w.n[0]}</span><div><h3>${w.n}</h3><small>${w.role} · Online</small></div></div>`+
+    list.map(i=>`<button type="button" class="gi${flash&&flash[0]===k&&flash[1]===i.id?' flash':''}" data-g="${k}" data-id="${i.id}"><span><strong>${i.name}</strong>${busy(i.id)?`<small class="up">${from} is updating…</small>`:`<small>${i.qty} ${i.unit} × ${fmt(i.price)}</small>`}</span><span class="chip ${i.cart?'ok':''}">${ico(i.cart?'check':'cart',13)}${i.cart?'In Cart':'Pending'}</span></button>`).join('')+
+    `<div class="gtot"><span>${list.filter(i=>i.cart).length} of ${list.length} in cart</span><span>Total <b>${fmt(list.reduce((s,i)=>s+i.qty*i.price,0))}</b></span></div>`});
+  $('gAdd').disabled=G.lists.marco.some(i=>i.id===MILK.id);
+  if(key){const b=document.querySelector(`[data-g="${key[0]}"][data-id="${key[1]}"]`);if(b)b.focus({preventScroll:true})}
+};
+/* the newest change to an item wins, so both lists always end up matching */
+const applyGrocery=(k,item)=>{const l=G.lists[k],n=l.findIndex(i=>i.id===item.id);
+  if(n<0)l.push({...item});else if(item.seq>l[n].seq)l[n]={...item}};
+const sendGrocery=(k,item,did)=>{
+  const w=WHO[k],o=w.other;item={...item,seq:++G.seq};
+  applyGrocery(k,item);G.pending[o].push(item.id);renderGrocery();
+  $('gMsg').textContent=`${did} Syncing to ${WHO[o].n}…`;
+  const timer=setTimeout(()=>{G.timers.delete(timer);G.pending[o].splice(G.pending[o].indexOf(item.id),1);
+    applyGrocery(o,item);renderGrocery([o,item.id]);
+    if(item.seq===G.seq)$('gMsg').textContent=`${did} ${WHO[o].n}'s list is up to date.`},1000);
+  G.timers.add(timer)};
+const toggleGrocery=(k,id)=>{const i=G.lists[k].find(x=>x.id===id);
+  sendGrocery(k,{...i,cart:!i.cart},i.cart?`${WHO[k].n} moved ${i.name} back to pending.`:`${WHO[k].n} put ${i.name} in the cart.`)};
+$('gAdd').addEventListener('click',()=>sendGrocery('marco',MILK,`Marco added ${MILK.name}.`));
+$('gReset').addEventListener('click',()=>{resetGrocery();renderGrocery();$('gMsg').textContent='List reset. Both screens match again.'});
 
 const TH=['system','light','dark'],TL={system:'System theme',light:'Light theme',dark:'Dark theme'};
 const paintTheme=()=>{const p=document.documentElement.dataset.pref||'system',n=TH[(TH.indexOf(p)+1)%3],b=$('themeBtn');
@@ -574,6 +630,8 @@ addEventListener('themechange',paintTheme);
 paintTheme();
 paintIcons(document);
 render();
+resetGrocery();
+renderGrocery();
 }
 </script>
 </body>
