@@ -9,9 +9,8 @@ import {
   CircleHelp,
   CreditCard,
   FileText,
+  Landmark,
   LayoutDashboard,
-  Leaf,
-  ListFilter,
   LockKeyhole,
   LogOut,
   Plus,
@@ -23,19 +22,24 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserRound,
   WalletCards,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { dashboardGreeting, normalizeUsername, USERNAME_MAX_LENGTH } from "@/lib/personalization";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { GroceryModule } from "@/components/grocery-module";
 import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
+import { LoanManagement } from "@/components/loan-management";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   calculateBudgetActuals,
   defaultNearLimitPercentage,
   normalizeNearLimitPercentage,
+  normalizePaydayCutoffs,
   validateNearLimitPercentage,
 } from "@/lib/budget";
 import { cardCycleSummary, cardStatementBreakdown, phpMoney } from "@/lib/cards";
@@ -46,11 +50,15 @@ import {
   type ExtractedStatement,
   type ExtractedTransaction,
 } from "@/lib/statement-extraction";
+import { BrandMark } from "@/components/brand-mark";
 
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 type Statement = Database["public"]["Tables"]["statements"]["Row"];
 type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
-type Tab = "overview" | "budget" | "cards" | "import" | "groceries" | "settings";
+export type DashboardTab = "overview" | "cards" | "loans" | "import" | "groceries" | "settings";
+type Tab = DashboardTab;
+
+const loansPath = "/loans";
 type Draft = {
   name: string;
   issuer: string;
@@ -145,13 +153,16 @@ export function Dashboard({
   previewMode = false,
   userEmail = "",
   currentDate,
+  initialTab = "overview",
 }: {
   previewMode?: boolean;
   userEmail?: string;
   currentDate: string;
+  initialTab?: Tab;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const lastWorkspaceTab = useRef<Tab>(initialTab === "loans" ? "overview" : initialTab);
   const [cards, setCards] = useState<Card[]>([]);
   const [statements, setStatements] = useState<Statement[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -160,6 +171,8 @@ export function Dashboard({
   const [nearLimitPercentageInput, setNearLimitPercentageInput] = useState(String(defaultNearLimitPercentage));
   const [nearLimitPercentage, setNearLimitPercentage] = useState(defaultNearLimitPercentage);
   const [nearLimitPercentageError, setNearLimitPercentageError] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameInput, setUsernameInput] = useState("");
   const [cycle, setCycle] = useState("");
   const [selectedCardIds, setSelectedCardIds] = useState<string[] | null>(null);
   const [search, setSearch] = useState("");
@@ -220,6 +233,23 @@ export function Dashboard({
     }),
     [budgetData, currentDate, defaultCurrency, nearLimitPercentage],
   );
+  const activeLoanCount = budget.loans.filter((loan) => loan.status === "ACTIVE").length;
+  const loanCutoffs = useMemo(() => normalizePaydayCutoffs(currentBudget.plan?.payday_cutoffs), [currentBudget.plan?.payday_cutoffs]);
+
+  useEffect(() => {
+    if (tab !== "loans") lastWorkspaceTab.current = tab;
+    const onLoans = window.location.pathname === loansPath;
+    if (tab === "loans" && !onLoans) window.history.pushState(null, "", loansPath);
+    if (tab !== "loans" && onLoans) window.history.pushState(null, "", "/dashboard");
+  }, [tab]);
+
+  useEffect(() => {
+    function syncTabWithLocation() {
+      setTab(window.location.pathname === loansPath ? "loans" : lastWorkspaceTab.current);
+    }
+    window.addEventListener("popstate", syncTabWithLocation);
+    return () => window.removeEventListener("popstate", syncTabWithLocation);
+  }, []);
   const groceryCategoryBudget = currentBudget.categories.find((category) => category.category_key === "groceries");
 
   async function updateGroceryBudget(amount: number) {
@@ -310,7 +340,7 @@ export function Dashboard({
       supabase.from("statements").select("*").order("statement_end_date", { ascending: false }),
       supabase.from("transactions").select("*").order("transaction_date", { ascending: false }),
       supabase.from("card_payments").select("*").order("paid_at", { ascending: false }),
-      supabase.from("user_settings").select("default_currency,near_limit_percentage").maybeSingle(),
+      supabase.from("user_settings").select("default_currency,near_limit_percentage,username").maybeSingle(),
     ]);
     const failure =
       cardResult.error ?? statementResult.error ?? transactionResult.error ?? settingsResult.error;
@@ -327,6 +357,9 @@ export function Dashboard({
       setNearLimitPercentage(savedThreshold);
       setNearLimitPercentageInput(String(savedThreshold));
       setNearLimitPercentageError("");
+      const savedUsername = normalizeUsername(settingsResult.data?.username);
+      setUsername(savedUsername);
+      setUsernameInput(savedUsername);
     }
     setLoading(false);
   }, []);
@@ -384,7 +417,7 @@ export function Dashboard({
       .sort((left, right) => right.statement_end_date.localeCompare(left.statement_end_date))[0];
     if (latestStatement) setCycle(monthKey(latestStatement.statement_end_date));
     setSelectedCardIds([card.id]);
-    setTab("overview");
+    setTab("cards");
   }
 
   async function saveCard(event: React.FormEvent<HTMLFormElement>) {
@@ -466,7 +499,10 @@ export function Dashboard({
     }
   }
 
-  async function saveDefaultCurrency(event: React.FormEvent<HTMLFormElement>) {
+  async function saveDefaultCurrency(
+    event: React.FormEvent<HTMLFormElement>,
+    successMessage = "Settings saved. Existing statement amounts are unchanged.",
+  ) {
     event.preventDefault();
     const validationError = validateNearLimitPercentage(nearLimitPercentageInput);
     if (validationError) {
@@ -491,11 +527,15 @@ export function Dashboard({
         user_id: user.id,
         default_currency: defaultCurrency,
         near_limit_percentage: normalizeNearLimitPercentage(nearLimitPercentageInput),
+        username: normalizeUsername(usernameInput) || null,
       });
     if (saveError) setError(saveError.message);
     else {
       setNearLimitPercentageError("");
-      showMessage("Settings saved. Existing statement amounts are unchanged.");
+      const savedUsername = normalizeUsername(usernameInput);
+      setUsername(savedUsername);
+      setUsernameInput(savedUsername);
+      showMessage(successMessage);
     }
     setSettingsSaving(false);
   }
@@ -613,7 +653,7 @@ export function Dashboard({
       showMessage("Reviewed statement and transactions saved.");
       setReview(null);
       setReviewConfirmed(false);
-      setTab("overview");
+      setTab("cards");
       await loadData();
     }
     setSavingStatement(false);
@@ -652,8 +692,8 @@ export function Dashboard({
 
   const navItems: { id: Tab; title: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", title: "Overview", icon: LayoutDashboard },
-    { id: "budget", title: "Budget", icon: PiggyBank },
     { id: "cards", title: "Cards", icon: CreditCard },
+    { id: "loans", title: "Loans", icon: Landmark },
     { id: "import", title: "Import statement", icon: FileText },
     { id: "groceries", title: "Groceries", icon: ShoppingBasket },
     { id: "settings", title: "Settings", icon: Settings },
@@ -662,8 +702,8 @@ export function Dashboard({
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Link className="brand" href="/" aria-label="Budyetti home">
-          <span className="brand-mark"><Leaf size={22} strokeWidth={2.8} /></span>
+        <Link className="brand" href="/dashboard" aria-label="Budyetti dashboard">
+          <BrandMark size={32} />
           <span>Budyetti</span>
         </Link>
         <div className="workspace-label">YOUR WORKSPACE</div>
@@ -672,6 +712,7 @@ export function Dashboard({
             <button key={id} className={`nav-item ${tab === id ? "active" : ""}`} onClick={() => { setTab(id); setError(""); }}>
               <Icon size={18} /><span>{title}</span>
               {id === "cards" && activeCards.length > 0 && <span className="nav-count">{activeCards.length}</span>}
+              {id === "loans" && activeLoanCount > 0 && <span className="nav-count" aria-label={`${activeLoanCount} active loans`}>{activeLoanCount}</span>}
             </button>
           ))}
         </nav>
@@ -689,10 +730,11 @@ export function Dashboard({
 
       <main className="main-content">
         <header className="topbar">
-          <div className="mobile-brand"><span className="brand-mark"><Leaf size={19} /></span><strong>Budyetti</strong></div>
+          <div className="mobile-brand"><BrandMark size={27} /><strong>Budyetti</strong></div>
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{navItems.find((item) => item.id === tab)?.title}</strong></div>
           <div className="topbar-right">
             <span className="private-pill"><span /> Private workspace</span>
+            <ThemeToggle />
             <button className="icon-button" aria-label="Help" title="Help"><CircleHelp size={18} /></button>
             {!previewMode && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={18} /></button>}
           </div>
@@ -702,11 +744,13 @@ export function Dashboard({
         {error && <div className="global-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button></div>}
         {notice && <div className="toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14} /></button></div>}
 
-        {tab === "overview" && (
-          <div className="page-content">
+        {tab === "cards" && <div className="page-content cards-page">
             <div className="page-heading">
-              <div><h1>Statement-cycle dashboard</h1><p>Your confirmed statements, in one place.</p></div>
-              <button className="button primary" onClick={() => { setTab("import"); setReview(null); }}><Plus size={17} /> Import statement</button>
+              <div><h1>Cards</h1><p>Your credit cards, statements and dues in one place. Card numbers and CVV are never stored.</p></div>
+              <div className="page-heading-actions">
+                <button className="button secondary" onClick={() => { setTab("import"); setReview(null); }}><Upload size={16} /> Import statement</button>
+                <button className="button primary" onClick={beginAddCard}><Plus size={17} /> Add card</button>
+              </div>
             </div>
 
             {showFirstCardWelcome && <section className="first-card-welcome">
@@ -724,7 +768,7 @@ export function Dashboard({
               <div className="welcome-privacy"><ShieldCheck size={16} /> Statements are processed in your browser. Only confirmed details are saved.</div>
             </section>}
 
-            <section className="filter-bar" aria-label="Dashboard filters">
+            <section className="filter-bar" aria-label="Cards filters">
               <label className="filter-control"><span>Cycles ending</span><select value={effectiveCycle} onChange={(event) => setCycle(event.target.value)} aria-label="Cycles ending">
                 {(cycles.length ? cycles : [effectiveCycle]).map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}
               </select><ChevronDown size={14} /></label>
@@ -743,16 +787,30 @@ export function Dashboard({
               <div className="filter-explain"><CircleHelp size={16} /><span>Totals follow each statement’s billing period, not calendar-month spending.</span></div>
             </section>
 
-            <section className="metric-grid" aria-label="Cycle totals">
-              <Metric icon={WalletCards} label="Total amount due" value={summarizeByCurrency(cycleStatements, "total_due", defaultCurrency)} tone="green" />
+            <section className="metric-grid cards-summary-grid" aria-label="Cycle totals">
+              <Metric icon={WalletCards} label="Total amount due" value={phpMoney(cardsCycleSummary.remainingDue)} tone="green" suffix={`Remaining due after payments · ${phpMoney(cardsCycleSummary.statementAmount)} statement amount`} />
               <Metric icon={CreditCard} label="Minimum amount due" value={summarizeByCurrency(cycleStatements, "minimum_due", defaultCurrency)} />
+              <Metric icon={Check} label="Payments applied" value={phpMoney(cardsCycleSummary.paymentsApplied)} />
               <Metric icon={ArrowUpRight} label="Interest charges" value={summarizeByCurrency(cycleStatements, "interest_amount", defaultCurrency)} />
-              <Metric icon={ListFilter} label="Transactions" value={String(cycleTransactions.length)} />
             </section>
             {currenciesInCycle.length > 1 && <p className="currency-note">Statement currencies are shown separately below; no currency conversion is applied.</p>}
 
+            <div className="card-toolbar"><label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cards" aria-label="Search cards" /></label><span className="subtle-label">{selectedFilteredCards.length} selected {selectedFilteredCards.length === 1 ? "card" : "cards"}</span></div>
+            {selectedFilteredCards.length ? <div className="cards-grid">{selectedFilteredCards.map((card) => {
+              const statement = cycleStatements
+                .filter((item) => item.card_id === card.id)
+                .sort((left, right) => right.statement_end_date.localeCompare(left.statement_end_date))[0];
+              const breakdown = statement
+                ? cardStatementBreakdown(statement, cardPayments, statements)
+                : { statementAmount: 0, paymentsApplied: 0, remainingDue: 0 };
+              return <article className="managed-card" key={card.id}>
+              <div className={`card-visual ${card.network.toLowerCase().replaceAll(" ", "-")}`}><span className="card-visual-brand">{card.issuer || card.network}</span><CreditCard size={22} /><strong>{card.name}</strong><small>{card.network} · Philippine peso</small>{breakdown.paymentsApplied > 0 && <span className="card-payment-badge"><Check size={11} /> Payment applied</span>}</div>
+              <div className="managed-card-details cards-due-breakdown"><div><span>Statement amount</span><strong>{phpMoney(breakdown.statementAmount)}</strong></div><div><span>Payments applied</span><strong>{phpMoney(breakdown.paymentsApplied)}</strong></div><div><span>Remaining due</span><strong className="cards-remaining-due">{phpMoney(breakdown.remainingDue)}</strong></div></div>
+              <div className="managed-card-footer"><span>{card.issuer || "Issuer not set"}</span><div><button className="button secondary small" onClick={() => beginEdit(card)}>Edit</button><button className="icon-button danger-icon" aria-label={`Delete ${card.name}`} title="Delete card" onClick={() => { setDeleteTarget(card); setDeleteMode("recoverable"); setTypedCardName(""); }}><Trash2 size={16} /></button></div></div>
+            </article>;})}</div> : (search || !showFirstCardWelcome) && <section className="panel empty-cards"><div className="empty-illustration"><CreditCard size={29} /></div><h2>{search ? "No matching cards" : "Add your first card"}</h2><p>{search ? "Try a different search term." : "Save only the details you need to organize card statements. Full card numbers and CVV are not collected."}</p>{!search && <button className="button primary" onClick={beginAddCard}><Plus size={16} /> Add a card</button>}</section>}
+
             <section className="panel statement-panel">
-              <div className="panel-heading"><div className="section-title"><CalendarDays size={18} /><h2>Statements in this cycle</h2></div><span className="result-count">{cycleStatements.length} {cycleStatements.length === 1 ? "statement" : "statements"}</span></div>
+              <div className="panel-heading"><div className="section-title"><CalendarDays size={18} /><h2>Statements in this cycle</h2></div><span className="result-count">{cycleStatements.length} {cycleStatements.length === 1 ? "statement" : "statements"} · {cycleTransactions.length} {cycleTransactions.length === 1 ? "transaction" : "transactions"}</span></div>
               {cycleStatements.length ? (
                 <div className="table-scroll"><table className="data-table">
                   <thead><tr><th aria-label="Expand"></th><th>Card</th><th>Statement period</th><th>Payment due</th><th>Total due</th><th>Minimum due</th><th>Interest</th><th>Transactions</th></tr></thead>
@@ -782,6 +840,23 @@ export function Dashboard({
               </section>
             </div>
 
+            <CardPaymentsPanel
+              previewMode={previewMode}
+              currentDate={currentDate}
+              defaultCurrency={defaultCurrency}
+              cards={activeCards}
+              payments={cardPayments}
+              statements={statements}
+              selectedCardIds={selectedIds}
+              cycle={effectiveCycle}
+              data={budgetData}
+              dataError={budget.error}
+              onPaymentsChange={async (updater) => {
+                setCardPayments((current) => updater(current));
+                await budget.refresh();
+              }}
+            />
+
             <section className="panel comparison-panel">
               <div className="panel-heading comparison-heading"><div><div className="section-title"><ArrowUpRight size={18} /><h2>Statement comparison</h2></div><p>{historyCycles.length === 1 ? "Your first statement cycle is shown. Add later cycles to compare trends." : "Trends by statement-ending month — no calendar-month allocation."}</p></div><span className="trend-caption">Confirmed data only</span></div>
               {historyCycles.length > 0 ? <div className="chart-grid">
@@ -795,58 +870,14 @@ export function Dashboard({
               {cycleStatements.length > 0 && <div className="comparison-footnote"><span><i className="legend-dot" /> Selected cards</span><span>Different currencies are shown separately — no conversion.</span></div>}
             </section>
 
-            <div className="privacy-footer"><ShieldCheck size={17} /><span>Only reviewed and confirmed data appears here. Original statement files are processed locally and never uploaded or stored.</span></div>
-          </div>
-        )}
+            <section className="panel deleted-panel"><div className="panel-heading"><div className="section-title"><Trash2 size={18} /><h2>Recently deleted</h2></div><span className="subtle-label">Recoverable for 30 days</span></div>
+              {deletedCards.length ? <div className="deleted-list">{deletedCards.map((card) => {
+                const daysLeft = Math.max(0, 30 - Math.floor((new Date(currentDate).getTime() - new Date(card.deleted_at ?? currentDate).getTime()) / 86400000));
+                return <div className="deleted-row" key={card.id}><span className="deleted-card-icon"><CreditCard size={17} /></span><div className="deleted-copy"><strong>{card.name}</strong><small>Permanent deletion in {daysLeft} {daysLeft === 1 ? "day" : "days"} · Statement history included</small></div><button className="button secondary small" onClick={() => showCardHistory(card)}>View history</button><button className="button secondary small" onClick={() => restoreCard(card)}>Restore</button></div>;
+              })}</div> : <p className="muted-copy">Cards you soft-delete can be restored here for 30 days.</p>}
+            </section>
 
-        {tab === "cards" && <div className="page-content cards-page">
-          <div className="page-heading"><div><h1>Your cards</h1><p>Manage your credit cards without storing card numbers or CVV.</p></div><button className="button primary" onClick={beginAddCard}><Plus size={17} /> Add card</button></div>
-          <section className="filter-bar cards-filter-bar" aria-label="Cards filters">
-            <label className="filter-control"><span>Cycles ending</span><select value={effectiveCycle} onChange={(event) => setCycle(event.target.value)} aria-label="Cards cycles ending">{(cycles.length ? cycles : [effectiveCycle]).map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}</select><ChevronDown size={14} /></label>
-            <span className="filter-divider" />
-            <div className="filter-control card-filter"><span>Cards:</span><div className="card-filter-options">{activeCards.map((card) => <label className={`filter-chip ${selectedIds.includes(card.id) ? "selected" : ""}`} key={card.id}><input type="checkbox" checked={selectedIds.includes(card.id)} onChange={() => toggleCardFilter(card.id)} />{card.name}<X size={13} /></label>)}</div></div>
-          </section>
-          <section className="metric-grid cards-summary-grid" aria-label="Cards payment summary">
-            <Metric icon={WalletCards} label="Total amount due" value={phpMoney(cardsCycleSummary.remainingDue)} tone="green" suffix={`${phpMoney(cardsCycleSummary.remainingDue)} remaining after payments`} />
-            <Metric icon={CreditCard} label="Statement amount" value={phpMoney(cardsCycleSummary.statementAmount)} />
-            <Metric icon={ArrowUpRight} label="Payments applied" value={phpMoney(cardsCycleSummary.paymentsApplied)} />
-            <Metric icon={ListFilter} label="Active cards" value={String(activeCards.filter((card) => selectedIds.includes(card.id)).length)} />
-          </section>
-          <div className="card-toolbar"><label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search cards" aria-label="Search cards" /></label><span className="subtle-label">{selectedFilteredCards.length} selected {selectedFilteredCards.length === 1 ? "card" : "cards"}</span></div>
-          {selectedFilteredCards.length ? <div className="cards-grid">{selectedFilteredCards.map((card) => {
-            const statement = cycleStatements
-              .filter((item) => item.card_id === card.id)
-              .sort((left, right) => right.statement_end_date.localeCompare(left.statement_end_date))[0];
-            const breakdown = statement
-              ? cardStatementBreakdown(statement, cardPayments, statements)
-              : { statementAmount: 0, paymentsApplied: 0, remainingDue: 0 };
-            return <article className="managed-card" key={card.id}>
-            <div className={`card-visual ${card.network.toLowerCase().replaceAll(" ", "-")}`}><span className="card-visual-brand">{card.issuer || card.network}</span><CreditCard size={22} /><strong>{card.name}</strong><small>{card.network} · Philippine peso</small>{breakdown.paymentsApplied > 0 && <span className="card-payment-badge"><Check size={11} /> Payment applied</span>}</div>
-            <div className="managed-card-details cards-due-breakdown"><div><span>Statement amount</span><strong>{phpMoney(breakdown.statementAmount)}</strong></div><div><span>Payments applied</span><strong>{phpMoney(breakdown.paymentsApplied)}</strong></div><div><span>Remaining due</span><strong className="cards-remaining-due">{phpMoney(breakdown.remainingDue)}</strong></div></div>
-            <div className="managed-card-footer"><span>{card.issuer || "Issuer not set"}</span><div><button className="button secondary small" onClick={() => beginEdit(card)}>Edit</button><button className="icon-button danger-icon" aria-label={`Delete ${card.name}`} title="Delete card" onClick={() => { setDeleteTarget(card); setDeleteMode("recoverable"); setTypedCardName(""); }}><Trash2 size={16} /></button></div></div>
-          </article>;})}</div> : <section className="panel empty-cards"><div className="empty-illustration"><CreditCard size={29} /></div><h2>{search ? "No matching cards" : "Add your first card"}</h2><p>{search ? "Try a different search term." : "Save only the details you need to organize card statements. Full card numbers and CVV are not collected."}</p>{!search && <button className="button primary" onClick={beginAddCard}><Plus size={16} /> Add a card</button>}</section>}
-          <CardPaymentsPanel
-            previewMode={previewMode}
-            currentDate={currentDate}
-            defaultCurrency={defaultCurrency}
-            cards={activeCards}
-            payments={cardPayments}
-            statements={statements}
-            selectedCardIds={selectedIds}
-            cycle={effectiveCycle}
-            data={budgetData}
-            dataError={budget.error}
-            onPaymentsChange={async (updater) => {
-              setCardPayments((current) => updater(current));
-              await budget.refresh();
-            }}
-          />
-          <section className="panel deleted-panel"><div className="panel-heading"><div className="section-title"><Trash2 size={18} /><h2>Recently deleted</h2></div><span className="subtle-label">Recoverable for 30 days</span></div>
-            {deletedCards.length ? <div className="deleted-list">{deletedCards.map((card) => {
-              const daysLeft = Math.max(0, 30 - Math.floor((new Date(currentDate).getTime() - new Date(card.deleted_at ?? currentDate).getTime()) / 86400000));
-              return <div className="deleted-row" key={card.id}><span className="deleted-card-icon"><CreditCard size={17} /></span><div className="deleted-copy"><strong>{card.name}</strong><small>Permanent deletion in {daysLeft} {daysLeft === 1 ? "day" : "days"} · Statement history included</small></div><button className="button secondary small" onClick={() => showCardHistory(card)}>View history</button><button className="button secondary small" onClick={() => restoreCard(card)}>Restore</button></div>;
-            })}</div> : <p className="muted-copy">Cards you soft-delete can be restored here for 30 days.</p>}
-          </section>
+            <div className="privacy-footer"><ShieldCheck size={17} /><span>Only reviewed and confirmed data appears here. Original statement files are processed locally and never uploaded or stored.</span></div>
         </div>}
 
         {tab === "import" && <div className="page-content narrow-content">
@@ -886,6 +917,20 @@ export function Dashboard({
 
         {tab === "settings" && <div className="page-content settings-content">
           <div className="page-heading"><div><h1>Settings</h1><p>Personalize your workspace and privacy choices.</p></div></div>
+          <section className="panel settings-panel"><div className="section-title"><UserRound size={18} /><h2>Personalization</h2></div><p className="settings-description">{"Set a username to greet you on the dashboard instead of 'Overview'."}</p>
+            <form className="settings-form" onSubmit={(event) => saveDefaultCurrency(event, "Personalization saved.")}><label className="form-field">Username
+              <input
+                type="text"
+                maxLength={USERNAME_MAX_LENGTH}
+                autoComplete="nickname"
+                placeholder="Enter your username (e.g., Alex)"
+                value={usernameInput}
+                aria-describedby="username-greeting-preview"
+                onChange={(event) => setUsernameInput(event.target.value)}
+              />
+            </label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
+            <p id="username-greeting-preview" className="settings-preview" aria-live="polite">Dashboard greeting: <strong>{dashboardGreeting(usernameInput)}</strong></p>
+          </section>
           <section className="panel settings-panel"><div className="section-title"><WalletCards size={18} /><h2>Currency</h2></div><p className="settings-description">Choose a default for new cards and manually entered data. Imported statement amounts keep their original currency; Budyetti does not convert them.</p>
             <form className="settings-form" onSubmit={saveDefaultCurrency}><label className="form-field">Default currency<select value={defaultCurrency} onChange={(event) => setDefaultCurrency(event.target.value)}>{currencies.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
           </section>
@@ -928,11 +973,20 @@ export function Dashboard({
           onCartChanged={() => void budget.refresh()}
           onUpdateBudget={updateGroceryBudget}
         />}
-        {tab === "budget" && <BudgetModule
+        {tab === "loans" && <LoanManagement
+          previewMode={previewMode}
+          currentDate={currentDate}
+          currency={currentBudget.currency}
+          cutoffs={loanCutoffs}
+          data={budgetData}
+          onRefresh={budget.refresh}
+        />}
+        {tab === "overview" && <BudgetModule
           previewMode={previewMode}
           currentDate={currentDate}
           defaultCurrency={defaultCurrency}
           nearLimitPercentage={nearLimitPercentage}
+          username={username}
           cards={cards}
           data={budgetData}
           loading={budget.loading}
@@ -1061,7 +1115,7 @@ function TrendChart({ label, series, currency }: { label: string; series: Series
     <div className="chart-gridlines"><i /><i /><i /></div><svg viewBox="0 0 100 64" preserveAspectRatio="none" role="img" aria-label={`${label} historical trend`}><polyline points={points} fill="none" stroke="#07884a" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />{series.map((point, index) => {
       const x = series.length === 1 ? 50 : 8 + (index / (series.length - 1)) * 84;
       const y = 55 - (point.value / max) * 42;
-      return <circle key={point.month} cx={x} cy={y} r="1.6" fill="#07884a"><title>{monthLabel(point.month)}: {currency ? money(point.value, currency) : point.value}</title></circle>;
+      return <circle key={point.month} cx={x} cy={y} r="1.6" fill="#006bd6"><title>{monthLabel(point.month)}: {currency ? money(point.value, currency) : point.value}</title></circle>;
     })}</svg></div><div className="chart-months">{series.map((point) => <span key={point.month}>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(`${point.month}-01T00:00:00`))}</span>)}</div>
   </div>;
 }

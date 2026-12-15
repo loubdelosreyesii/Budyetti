@@ -27,9 +27,9 @@ export type Database = {
         { email?: string | null }
       >;
       user_settings: Table<
-        { user_id: string; default_currency: string; near_limit_percentage: number; created_at: string; updated_at: string },
-        { user_id: string; default_currency?: string; near_limit_percentage?: number },
-        { default_currency?: string; near_limit_percentage?: number }
+        { user_id: string; default_currency: string; near_limit_percentage: number; username: string | null; created_at: string; updated_at: string },
+        { user_id: string; default_currency?: string; near_limit_percentage?: number; username?: string | null },
+        { default_currency?: string; near_limit_percentage?: number; username?: string | null }
       >;
       grocery_carts: Table<
         {

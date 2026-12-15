@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   amortizationPayment,
+  cutoffForPaymentDay,
   generateLoanSchedule,
+  installmentForMonth,
+  loanMonthTotals,
   loanAllocationForCategory,
   loanActualForCategoryMonth,
   loanSummary,
@@ -75,4 +78,33 @@ test("loan allocation and paid installments roll into linked budget categories",
   assert.equal(loanAllocationForCategory("category-1", [loan()]), 106.62);
   assert.equal(loanActualForCategoryMonth("category-1", "2026-02", [loan()], rows), 106.62);
   assert.equal(loanSummary(loan(), rows, "2026-02-20").paidCount, 2);
+});
+
+test("loan page helpers pick this month's installment, its cutoff and the monthly totals", () => {
+  const cutoffs = [
+    { key: "cutoff_1" as const, startDay: 1, endDay: 15 },
+    { key: "cutoff_2" as const, startDay: 16, endDay: 31 },
+  ];
+  assert.equal(cutoffForPaymentDay(15, cutoffs), "cutoff_1");
+  assert.equal(cutoffForPaymentDay(16, cutoffs), "cutoff_2");
+  assert.equal(cutoffForPaymentDay(5, []), "cutoff_1");
+  assert.equal(cutoffForPaymentDay(5, [{ key: "cutoff_1", startDay: 10, endDay: 25 }]), "cutoff_2");
+
+  const rows = [
+    installment({ id: "a1", loan_id: "loan-a", due_date: "2026-03-10", payment_amount: 1000, status: "PAID" }),
+    installment({ id: "a2", loan_id: "loan-a", installment_number: 2, due_date: "2026-04-10", payment_amount: 1000 }),
+    installment({ id: "b1", loan_id: "loan-b", due_date: "2026-03-28", payment_amount: 2500.5 }),
+    installment({ id: "c1", loan_id: "loan-c", due_date: "2026-03-05", payment_amount: 900 }),
+  ];
+  assert.equal(installmentForMonth("loan-a", "2026-03", rows)?.id, "a1");
+  assert.equal(installmentForMonth("loan-a", "2026-05", rows), null);
+
+  const loans = [
+    loan({ id: "loan-a" }),
+    loan({ id: "loan-b" }),
+    loan({ id: "loan-c", status: "PAUSED" }),
+  ];
+  assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs }), { obligation: 3500.5, paid: 1000, remaining: 2500.5 });
+  assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs, cutoffView: "cutoff_1" }), { obligation: 1000, paid: 1000, remaining: 0 });
+  assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs, cutoffView: "cutoff_2" }), { obligation: 2500.5, paid: 0, remaining: 2500.5 });
 });

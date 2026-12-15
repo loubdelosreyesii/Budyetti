@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Leaf } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 
 type AuthStatusProps = {
   message: string;
@@ -11,7 +11,7 @@ export function AuthStatus({ message, retryHref, actionLabel = "Try again" }: Au
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="brand auth-brand"><span className="brand-mark"><Leaf size={22} /></span><span>Budyetti</span></div>
+        <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
         <div className="auth-intro">
           <h1>Authentication unavailable</h1>
           <p role="alert" className="feedback error">{message}</p>

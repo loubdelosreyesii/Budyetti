@@ -1,12 +1,13 @@
-import { ArrowLeft, Leaf } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { BrandMark } from "@/components/brand-mark";
 
 export default function TermsPage() {
   return (
     <main className="policy-page">
       <article className="policy-card">
         <Link href="/auth" className="policy-back"><ArrowLeft size={15} /> Back to account creation</Link>
-        <div className="brand auth-brand"><span className="brand-mark"><Leaf size={20} /></span><span>Budyetti</span></div>
+        <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
         <h1>Terms of Use</h1>
         <p className="policy-updated">Basic terms for using Budyetti</p>
         <h2>Purpose of the service</h2>

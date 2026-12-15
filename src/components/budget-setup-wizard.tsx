@@ -273,7 +273,7 @@ export function BudgetSetupWizard({
     const { data: category, error: saveError } = await supabase.from("budget_categories").insert({
       user_id: user.id,
       name,
-      color: "#08a84f",
+      color: "#006bd6",
       icon: "circle",
       notes: "",
     }).select("*").single();
@@ -552,7 +552,7 @@ export function BudgetSetupWizard({
       {step === 4 && <div className="budget-setup-finish" role="status" aria-live="polite">
         <span className="budget-setup-finish-check" aria-hidden="true"><Check size={28} /></span>
         <h3>{periodTitle} budget is ready</h3>
-        <p>Your budget has been created and is now available in Budget Management.</p>
+        <p>Your budget has been created and is now available in your Overview.</p>
         <dl>
           <div><dt>Period</dt><dd>{new Date(`${startDate}T00:00:00`).toLocaleDateString()} – {new Date(`${endDate}T00:00:00`).toLocaleDateString()}</dd></div>
           <div><dt>Available income</dt><dd>{money(availableIncome, currency)}</dd></div>
@@ -567,7 +567,7 @@ export function BudgetSetupWizard({
             ? <button className="button primary" type="button" onClick={continueStep}>Continue</button>
             : <button className="button primary" type="button" disabled={saving} onClick={() => void createBudget()}>{saving ? "Creating…" : "Create budget"}</button>}
         </> : <>
-          <button className="button secondary" type="button" onClick={() => onOpenBudget(startDate.slice(0, 7))}>Go to Budget Management</button>
+          <button className="button secondary" type="button" onClick={() => onOpenBudget(startDate.slice(0, 7))}>Go to Overview</button>
           <button className="button primary" type="button" onClick={() => onOpenBudget(startDate.slice(0, 7))}>View budget</button>
         </>}
       </footer>

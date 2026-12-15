@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, ArrowRight, Leaf, LockKeyhole } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { normalizeAccessCode } from "@/lib/grocery-sharing";
+import { BrandMark } from "@/components/brand-mark";
 
 export function CoauthorLogin({ endedMessage = "" }: { endedMessage?: string }) {
   const [code, setCode] = useState<string[]>(["", "", "", "", "", ""]);
@@ -78,7 +79,7 @@ export function CoauthorLogin({ endedMessage = "" }: { endedMessage?: string }) 
   return <main className="auth-page coauthor-auth-page">
     <Link href="/auth" className="back-link"><ArrowLeft size={17} /> Back to standard login</Link>
     <section className="auth-card coauthor-code-card">
-      <div className="brand auth-brand"><span className="brand-mark"><Leaf size={22} /></span><span>Budyetti</span></div>
+      <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
       <div className="auth-intro"><h1>Join shared grocery list</h1><p>Enter the 6-character access code shared by the list owner to start collaborating.</p></div>
       {maxReached && <div className="coauthor-limit-error" role="alert">
         <AlertTriangle size={20} />

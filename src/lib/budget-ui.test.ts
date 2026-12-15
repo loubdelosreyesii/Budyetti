@@ -17,6 +17,7 @@ const splitSaveFixMigration = readFileSync("supabase/migrations/202612130003_fix
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
 const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
+const loansRoute = readFileSync("src/app/loans/page.tsx", "utf8");
 
 test("category budget exposes accessible table and expandable card controls", () => {
   assert.match(component, /<table className=\{`budget-category-table cutoff-view-\$\{cutoffView\}`\}>/);
@@ -84,8 +85,8 @@ test("budget cutoff cards use a compact three-column layout below 640px", () => 
   assert.match(styles, /\.budget-cutoff-card-heading \{ display: grid; grid-template-columns: 1fr;/);
   assert.match(styles, /\.budget-cutoff-card-heading small \{ display: none;/);
   assert.match(styles, /\.budget-cutoff-card > div:last-child \{ grid-template-columns: 1fr; gap: 3px;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child strong \{ font-size: 10px; font-variant-numeric: tabular-nums;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 11px; font-weight: 750;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child strong \{ font-size: 13px; font-variant-numeric: tabular-nums;/);
+  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 14px; font-weight: 700;/);
 });
 
 test("budget item cards collapse into two compact rows below 640px", () => {
@@ -102,8 +103,17 @@ test("budget item cards collapse into two compact rows below 640px", () => {
   assert.match(mobile, /tr\.budget-category-row-card\.splits-open \{ grid-template-areas: [^}]*"splitfirst/);
   assert.match(mobile, /tr\.budget-subcategory-row \{ grid-template-areas: "name name name allocated" "mode mode mode remaining"/);
   assert.match(mobile, /font-variant-numeric: tabular-nums; text-align: left;/);
-  assert.match(mobile, /td:nth-child\(7\) \{ color: #087143 !important; font-size: 13px; font-weight: 750; \}/);
+  assert.match(mobile, /td:nth-child\(7\) \{ color: #087143 !important; font-size: 17px; font-weight: 700; \}/);
   assert.doesNotMatch(mobile.slice(0, mobile.indexOf("@media (max-width: 520px)")), /font-weight: 800/);
+});
+
+test("typography follows the Facebook-like scale: nothing under 12px or heavier than 700", () => {
+  const sizes = [...styles.matchAll(/font-size:\s*(\d+)px/g)].map((match) => Number(match[1]));
+  const weights = [...styles.matchAll(/font-weight:\s*(\d+)/g)].map((match) => Number(match[1]));
+  assert.ok(sizes.length > 0 && weights.length > 0);
+  assert.deepEqual(sizes.filter((size) => size < 12), []);
+  assert.deepEqual(weights.filter((weight) => weight > 700), []);
+  assert.match(styles, /body \{[^}]*font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;[^}]*font-size: 15px;/);
 });
 
 test("category budget includes stacked mobile cards and visible save state", () => {
@@ -254,7 +264,7 @@ test("budget closing and setup flow stays inside the budget module", () => {
   assert.match(setupWizard, /aria-current=\{index === step \? "step"/);
   assert.match(setupWizard, /event\.key === "Escape"/);
   assert.match(setupWizard, /Create budget/);
-  assert.match(setupWizard, /Your budget has been created and is now available in Budget Management/);
+  assert.match(setupWizard, /Your budget has been created and is now available in your Overview/);
 });
 
 test("budget period persistence archives instead of overwriting plans", () => {
@@ -308,7 +318,7 @@ test("Category Budget uses Actual Spent and configured remaining-percent statuse
 test("settings persists and immediately applies Near Limit percentage", () => {
   assert.match(dashboard, /Near Limit percentage/);
   assert.match(dashboard, /Show Near Limit when the remaining budget is at or below this percentage of the allocation\./);
-  assert.match(dashboard, /select\("default_currency,near_limit_percentage"\)/);
+  assert.match(dashboard, /select\("default_currency,near_limit_percentage,username"\)/);
   assert.match(dashboard, /near_limit_percentage: normalizeNearLimitPercentage\(nearLimitPercentageInput\)/);
   assert.match(dashboard, /if \(!validationError\) setNearLimitPercentage/);
   assert.match(dashboard, /nearLimitPercentage=\{nearLimitPercentage\}/);
@@ -324,20 +334,38 @@ test("Income vs Budget uses the same authoritative category actual-spending roll
   assert.match(component, /value=\{money\(actualSpendingTotal/);
 });
 
-test("loan management is integrated into Budget with synced schedule controls", () => {
-  assert.match(component, /Loan Management/);
-  assert.match(component, /<LoanManagement/);
+test("loans live on their own /loans page while Budget keeps the synced loan allocations", () => {
+  assert.doesNotMatch(component, /Loan Management/);
+  assert.doesNotMatch(component, /<LoanManagement/);
+  assert.doesNotMatch(component, /loan-management/);
+  assert.match(component, /Budget Plan<\/button>/);
+  assert.match(component, /Debt Snowball \/ Analytics<\/button>/);
   assert.match(component, /Synced from Loans/);
   assert.match(component, /loanAllocationForCategory/);
   assert.match(component, /loanActualForCategoryMonth/);
+  assert.match(dashboard, /\{ id: "cards", title: "Cards", icon: CreditCard \},\r?\n    \{ id: "loans", title: "Loans", icon: Landmark \},\r?\n    \{ id: "import"/);
+  assert.match(dashboard, /id === "loans" && activeLoanCount > 0 && <span className="nav-count"/);
+  assert.match(dashboard, /<LoanManagement/);
+  assert.match(dashboard, /const loansPath = "\/loans"/);
+  assert.match(loansRoute, /<DashboardRoute initialTab="loans"/);
+  assert.match(loanManagement, /<h1>Loan Management<\/h1>/);
+  assert.match(loanManagement, /Track active loan balances, durations, and recurring payment schedules\./);
   assert.match(loanManagement, /Add Loan/);
-  assert.match(loanManagement, /Recurring schedule and payment timeline/);
+  for (const label of ["Total Loan Balance", "Monthly Obligation", "Paid This Month", "Remaining Due"]) {
+    assert.match(loanManagement, new RegExp(`<span>${label}</span>`));
+  }
+  for (const label of ["Loan Name / Lender", "Total Loan Amount", "Duration &amp; Progress", "Payment Date", "Cutoff Assignment", "Monthly Amount", "Status"]) {
+    assert.match(loanManagement, new RegExp(`<th>${label}</th>`));
+  }
+  assert.doesNotMatch(loanManagement, /<th>(Principal|Interest)/);
+  assert.match(loanManagement, /1st Cutoff Only/);
+  assert.match(loanManagement, /2nd Cutoff Only/);
+  assert.match(loanManagement, /className=\{`loan-status-toggle \$\{paid \? "paid" : "scheduled"\}`\}/);
   assert.match(loanManagement, /View entire \$\{selectedLoan\.duration_months\}-month schedule/);
   assert.match(loanManagement, /Automatically sync monthly installment/);
-  assert.match(loanManagement, /Mark as Paid/);
-  assert.doesNotMatch(loanManagement, /Principal.*Interest/);
-  assert.match(styles, /loan-card-grid/);
-  assert.match(styles, /loan-summary-card\.selected \{ border: 2px solid #16a34a/);
+  assert.match(styles, /\.loan-metric\.balance \{ border-color: #dbeafe; background: #eff6ff; \}/);
+  assert.match(styles, /\.loan-metric\.remaining > strong \{ color: #b45309; \}/);
+  assert.match(styles, /\.mobile-nav \{[^}]*grid-auto-flow: column;/);
   assert.match(loanMigration, /create table public\.loans/);
   assert.match(loanMigration, /create table public\.loan_installments/);
   assert.match(loanMigration, /loans_sync_budget_allocations/);

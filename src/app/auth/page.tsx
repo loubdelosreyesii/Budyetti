@@ -18,7 +18,7 @@ async function AuthPageRoute() {
   const authState = await getServerAuthState();
 
   if (authState.status === "authenticated" || authState.status === "session-present") {
-    redirect("/");
+    redirect("/dashboard");
   }
   if (authState.status === "error") {
     if (authState.reason === "verification") {

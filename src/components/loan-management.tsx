@@ -5,10 +5,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  Clock3,
+  Landmark,
   Link2,
   PencilLine,
   Plus,
-  RefreshCw,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -16,11 +18,15 @@ import { useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   amortizationPayment,
+  cutoffForPaymentDay,
   generateLoanSchedule,
   installmentDisplayStatus,
+  installmentForMonth,
+  loanMonthTotals,
   loanSummary,
   validateLoanDraft,
   type Loan,
+  type LoanCutoffKey,
   type LoanInstallment,
 } from "@/lib/loans";
 import { roundMoney } from "@/lib/budget";
@@ -115,23 +121,42 @@ function statusLabel(installment: LoanInstallment, today: string) {
   return status === "UPCOMING" ? `Upcoming (Due in ${days} days)` : "Scheduled";
 }
 
+export type LoanPageCutoff = {
+  key: LoanCutoffKey;
+  label: string;
+  startDay: number;
+  endDay: number;
+};
+
+type LoanCutoffView = "all" | LoanCutoffKey;
+type LoanStatusFilter = "all" | "scheduled" | "paid";
+
+function monthTitle(month: string) {
+  return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
+    .format(new Date(`${month}-01T00:00:00`));
+}
+
 export function LoanManagement({
   previewMode,
   currentDate,
   currency,
-  selectedMonth,
+  cutoffs,
   data,
   onRefresh,
 }: {
   previewMode: boolean;
   currentDate: string;
   currency: string;
-  selectedMonth: string;
+  cutoffs: LoanPageCutoff[];
   data: BudgetData;
   onRefresh: () => Promise<void>;
 }) {
   const loans = data.loans;
-  const [selectedLoanId, setSelectedLoanId] = useState(loans[0]?.id ?? "");
+  const month = currentDate.slice(0, 7);
+  const [selectedLoanId, setSelectedLoanId] = useState("");
+  const [cutoffView, setCutoffView] = useState<LoanCutoffView>("all");
+  const [statusFilter, setStatusFilter] = useState<LoanStatusFilter>("all");
+  const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [draft, setDraft] = useState<LoanDraft>(createDraft(currentDate));
   const [saving, setSaving] = useState(false);
@@ -140,7 +165,7 @@ export function LoanManagement({
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState(0);
   const [showEntire, setShowEntire] = useState(false);
-  const selectedLoan = loans.find((loan) => loan.id === selectedLoanId) ?? loans[0];
+  const selectedLoan = loans.find((loan) => loan.id === selectedLoanId);
   const selectedSchedule = useMemo(() => data.loanInstallments
     .filter((installment) => installment.loan_id === selectedLoan?.id)
     .sort((left, right) => left.installment_number - right.installment_number),
@@ -148,9 +173,37 @@ export function LoanManagement({
   const pageSize = showEntire ? Math.max(1, selectedSchedule.length) : 6;
   const pageRows = selectedSchedule.slice(page * pageSize, page * pageSize + pageSize);
   const pageCount = Math.max(1, Math.ceil(selectedSchedule.length / pageSize));
-  const totalObligations = roundMoney(loans
-    .filter((loan) => loan.status === "ACTIVE" && loan.auto_sync_budget)
-    .reduce((total, loan) => total + Number(loan.monthly_amortization), 0));
+  const monthTotals = loanMonthTotals({
+    loans,
+    installments: data.loanInstallments,
+    month,
+    cutoffs,
+    cutoffView,
+  });
+  const totalBalance = roundMoney(loans
+    .filter((loan) => loan.status === "ACTIVE")
+    .reduce((total, loan) => total + loanSummary(loan, data.loanInstallments, currentDate).remaining, 0));
+  const cutoffLabel = (key: LoanCutoffKey) =>
+    cutoffs.find((cutoff) => cutoff.key === key)?.label ?? (key === "cutoff_1" ? "1st Cutoff" : "2nd Cutoff");
+  const query = search.trim().toLocaleLowerCase();
+  const rows = loans.map((loan) => {
+    const installment = installmentForMonth(loan.id, month, data.loanInstallments);
+    const paymentDay = installment ? Number(installment.due_date.slice(8, 10)) : loan.payment_day_of_month;
+    return {
+      loan,
+      installment,
+      cutoff: cutoffForPaymentDay(paymentDay, cutoffs),
+      summary: loanSummary(loan, data.loanInstallments, currentDate),
+      linkedCategory: data.categories.find((category) => category.id === loan.linked_budget_category_id),
+    };
+  }).filter(({ loan, installment, cutoff, linkedCategory }) => {
+    if (cutoffView !== "all" && cutoff !== cutoffView) return false;
+    if (statusFilter === "paid" && installment?.status !== "PAID") return false;
+    if (statusFilter === "scheduled" && (!installment || installment.status === "PAID")) return false;
+    if (!query) return true;
+    return loan.name.toLocaleLowerCase().includes(query) ||
+      (linkedCategory?.name.toLocaleLowerCase().includes(query) ?? false);
+  });
 
   function openForm(loan?: Loan) {
     setDraft(createDraft(currentDate, loan));
@@ -202,7 +255,7 @@ export function LoanManagement({
         .insert({
           user_id: user.id,
           name: `${draft.name.trim()} - Monthly Amortization`,
-          color: "#08a84f",
+          color: "#006bd6",
           icon: "home",
           notes: "Automatically created for recurring loan amortization.",
         })
@@ -306,7 +359,6 @@ export function LoanManagement({
     }
 
     await onRefresh();
-    setSelectedLoanId(savedLoan.id);
     setShowForm(false);
     setNotice(existing ? "Loan, schedule, and linked Budget Plan updated." : "Loan added, schedule generated, and Budget Plan synced.");
     window.setTimeout(() => setNotice(""), 4000);
@@ -350,7 +402,9 @@ export function LoanManagement({
     if (deleteError) setError(deleteError.message);
     else {
       await onRefresh();
-      setSelectedLoanId("");
+      if (selectedLoanId === loan.id) setSelectedLoanId("");
+      setNotice("Loan deleted and Budget Plan allocation updated.");
+      window.setTimeout(() => setNotice(""), 4000);
     }
     setProcessingId("");
   }
@@ -359,57 +413,70 @@ export function LoanManagement({
     ? loanSummary(selectedLoan, data.loanInstallments, currentDate)
     : null;
 
-  return <div className="loan-management">
-    <div className="loan-breadcrumb">Workspace &gt; Budget &gt; Loan Management</div>
+  return <div className="page-content loan-management">
     <div className="page-heading loan-heading">
-      <div><h1>Loan Management</h1><p>Track, schedule, and allocate recurring loan payments directly into your monthly budget.</p></div>
+      <div><h1>Loan Management</h1><p>Track active loan balances, durations, and recurring payment schedules.</p></div>
       <button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={16} /> Add Loan</button>
     </div>
     {previewMode && <div className="budget-info">Sign in to add loans and sync recurring obligations.</div>}
     {(error || notice) && <div className={error ? "budget-error" : "budget-notice"} role={error ? "alert" : "status"}>{notice || error}{error && <button className="icon-button" aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button>}</div>}
 
-    {loans.length ? <div className="loan-card-grid">
-      {loans.map((loan) => {
-        const summary = loanSummary(loan, data.loanInstallments, currentDate);
-        const linkedCategory = data.categories.find((category) => category.id === loan.linked_budget_category_id);
-        return <article
-          key={loan.id}
-          className={`loan-summary-card${selectedLoan?.id === loan.id ? " selected" : ""}`}
-          role="button"
-          tabIndex={0}
-          onClick={() => { setSelectedLoanId(loan.id); setPage(0); }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              setSelectedLoanId(loan.id);
-              setPage(0);
-            }
-          }}
-        >
-          <div className="loan-card-heading"><div><strong>{loan.name}</strong><small>{loan.status === "ACTIVE" ? "Active loan" : loan.status.toLocaleLowerCase().replace("_", " ")}</small></div><span>{loan.duration_months} months</span></div>
-          <div className="loan-card-metrics">
-            <span>Loan Amount <b>{money(Number(loan.principal_amount), currency)}</b></span>
-            <span>Duration <b>{loan.duration_months} Months <small>({summary.paidCount} of {loan.duration_months} paid)</small></b></span>
-            <span>Remaining <b>{money(summary.remaining, currency)}</b></span>
-            <span>Interest Rate <b>{Number(loan.interest_rate_pa).toFixed(2)}% p.a.</b></span>
-            <span>Monthly Payment <b>{money(Number(loan.monthly_amortization), currency)}</b></span>
-            <span>Next Due <b>{dateLabel(summary.nextDueDate)}</b></span>
-          </div>
-          <div className="loan-link-row">
-            <Link2 size={13} />
-            <span>{linkedCategory ? `Linked to Budget: ${linkedCategory.name}` : "Not linked to a budget category"}{linkedCategory && ` (Allocated ${money(Number(loan.monthly_amortization), currency)})`}</span>
-          </div>
-          <div className="loan-progress-row"><span><i style={{ width: `${summary.progress}%` }} /></span><small>{Math.round(summary.progress)}% completed</small></div>
-          <div className="loan-card-footer">
-            <span className={loan.auto_sync_budget && linkedCategory ? "loan-sync-status" : "loan-sync-status muted"}>{loan.auto_sync_budget && linkedCategory ? <><Check size={12} /> Synced to Monthly Plan</> : "Sync disabled"}</span>
-            <span className="loan-card-actions">
-              <button className="icon-button" type="button" disabled={previewMode || processingId === loan.id} aria-label={`Edit ${loan.name}`} onClick={(event) => { event.stopPropagation(); openForm(loan); }}><PencilLine size={14} /></button>
-              <button className="icon-button danger-text" type="button" disabled={previewMode || processingId === loan.id} aria-label={`Delete ${loan.name}`} onClick={(event) => { event.stopPropagation(); void deleteLoan(loan); }}><Trash2 size={14} /></button>
-            </span>
-          </div>
-        </article>;
-      })}
-    </div> : <section className="panel loan-empty"><CircleDollarSign size={30} /><h2>No loans yet</h2><p>Add an active loan to generate its payment timeline and sync recurring obligations into the selected Budget Plan.</p><button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={15} /> Add your first loan</button></section>}
+    <section className="loan-metric-grid" aria-label="Loan summary">
+      <div className="loan-metric balance"><span>Total Loan Balance</span><strong>{money(totalBalance, currency)}</strong><small>Across {loans.filter((loan) => loan.status === "ACTIVE").length} active {loans.filter((loan) => loan.status === "ACTIVE").length === 1 ? "loan" : "loans"}</small></div>
+      <div className="loan-metric obligation"><span>Monthly Obligation</span><strong>{money(monthTotals.obligation, currency)}</strong><small>Due in {monthTitle(month)}</small></div>
+      <div className="loan-metric paid"><span>Paid This Month</span><strong>{money(monthTotals.paid, currency)}</strong><small>Marked as paid</small></div>
+      <div className="loan-metric remaining"><span>Remaining Due</span><strong>{money(monthTotals.remaining, currency)}</strong><small>Still scheduled this month</small></div>
+    </section>
+
+    <section className="panel loan-table-panel">
+      <div className="panel-heading"><div><div className="section-title"><Landmark size={18} /><h2>Recurring Payment Schedule</h2></div><p>{monthTitle(month)} installments for each loan</p></div></div>
+      <div className="loan-toolbar">
+        <div className="loan-segmented" role="group" aria-label="Loan cutoff filter">
+          <button type="button" className={cutoffView === "all" ? "active" : ""} aria-pressed={cutoffView === "all"} onClick={() => setCutoffView("all")}>All Month</button>
+          <button type="button" className={cutoffView === "cutoff_1" ? "active" : ""} aria-pressed={cutoffView === "cutoff_1"} onClick={() => setCutoffView("cutoff_1")}>1st Cutoff Only</button>
+          <button type="button" className={cutoffView === "cutoff_2" ? "active" : ""} aria-pressed={cutoffView === "cutoff_2"} onClick={() => setCutoffView("cutoff_2")}>2nd Cutoff Only</button>
+        </div>
+        <div className="loan-segmented" role="group" aria-label="Loan status filter">
+          <button type="button" className={statusFilter === "all" ? "active" : ""} aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")}>All</button>
+          <button type="button" className={statusFilter === "scheduled" ? "active" : ""} aria-pressed={statusFilter === "scheduled"} onClick={() => setStatusFilter("scheduled")}>Scheduled</button>
+          <button type="button" className={statusFilter === "paid" ? "active" : ""} aria-pressed={statusFilter === "paid"} onClick={() => setStatusFilter("paid")}>Paid</button>
+        </div>
+        <label className="search-field loan-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search loans" aria-label="Search loans" /></label>
+      </div>
+
+      {!loans.length ? <div className="loan-empty"><CircleDollarSign size={30} /><h2>No loans yet</h2><p>Add an active loan to generate its payment timeline and sync recurring obligations into your Budget Plan.</p><button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={15} /> Add your first loan</button></div>
+        : !rows.length ? <p className="loan-no-results">No loans match these filters.</p>
+        : <div className="loan-table-wrap"><table className="loan-table">
+          <thead><tr><th>Loan Name / Lender</th><th>Total Loan Amount</th><th>Duration &amp; Progress</th><th>Payment Date</th><th>Cutoff Assignment</th><th>Monthly Amount</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{rows.map(({ loan, installment, cutoff, summary, linkedCategory }) => {
+            const paid = installment?.status === "PAID";
+            const busy = processingId === loan.id || (installment ? processingId === installment.id : false);
+            return <tr key={loan.id} className={selectedLoan?.id === loan.id ? "selected" : undefined}>
+              <td data-label="Loan">
+                <button type="button" className="loan-name-button" aria-expanded={selectedLoan?.id === loan.id} onClick={() => { setSelectedLoanId((current) => current === loan.id ? "" : loan.id); setPage(0); }}>
+                  <strong>{loan.name}</strong>
+                </button>
+                <small className={linkedCategory ? "loan-linked" : "loan-linked muted"}><Link2 size={12} aria-hidden="true" />{linkedCategory ? `Linked to ${linkedCategory.name}` : "Not linked to Budget"}{loan.status !== "ACTIVE" && ` · ${loan.status === "PAID_OFF" ? "Paid off" : "Paused"}`}</small>
+              </td>
+              <td data-label="Total Loan Amount">{money(Number(loan.principal_amount), currency)}</td>
+              <td data-label="Duration & Progress">
+                <span className="loan-progress-text">{summary.paidCount} / {loan.duration_months} mos</span>
+                <span className="loan-progress-bar" aria-hidden="true"><i style={{ width: `${summary.progress}%` }} /></span>
+              </td>
+              <td data-label="Payment Date">{installment ? dateLabel(installment.due_date) : "—"}</td>
+              <td data-label="Cutoff"><span className={`loan-cutoff-pill ${cutoff}`}>{cutoffLabel(cutoff)}</span></td>
+              <td data-label="Monthly Amount"><strong>{money(Number(installment?.payment_amount ?? loan.monthly_amortization), currency)}</strong></td>
+              <td data-label="Status">{installment
+                ? <button type="button" className={`loan-status-toggle ${paid ? "paid" : "scheduled"}`} aria-pressed={paid} title={paid ? "Mark as scheduled" : "Mark as paid"} disabled={previewMode || busy} onClick={() => void changeInstallment(installment, !paid)}>{paid ? <Check size={12} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}{busy ? "Updating…" : paid ? "Paid" : "Scheduled"}</button>
+                : <span className="loan-status-none">No payment this month</span>}</td>
+              <td className="loan-row-actions">
+                <button className="icon-button" type="button" disabled={previewMode || busy} aria-label={`Edit ${loan.name}`} onClick={() => openForm(loan)}><PencilLine size={15} /></button>
+                <button className="icon-button danger-text" type="button" disabled={previewMode || busy} aria-label={`Delete ${loan.name}`} onClick={() => void deleteLoan(loan)}><Trash2 size={15} /></button>
+              </td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+    </section>
 
     {selectedLoan && selectedSummary && <section className="panel loan-schedule-panel">
       <div className="panel-heading"><div><div className="section-title"><CircleDollarSign size={18} /><h2>{selectedLoan.name} — Loan Details &amp; Schedule</h2></div><p>Recurring schedule and payment timeline</p></div></div>
@@ -444,11 +511,6 @@ export function LoanManagement({
       </div>
     </section>}
 
-    <aside className="loan-budget-banner">
-      <RefreshCw size={18} />
-      <div><strong>Budget Allocation Status</strong><p>{money(totalObligations, currency)} total monthly loan obligations automatically included in Budget Module. All linked payments are mapped to monthly allocations.</p></div>
-    </aside>
-    <span className="sr-only">Loan budget selected month: {selectedMonth}</span>
 
     {showForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowForm(false); }}>
       <section className="modal-card loan-modal" role="dialog" aria-modal="true" aria-labelledby="loan-form-title">

@@ -75,7 +75,7 @@ import type { BudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
 import { cardCycleSummary, cardStatementBreakdown, paymentsForStatement, phpMoney } from "@/lib/cards";
 import { BudgetSetupWizard } from "@/components/budget-setup-wizard";
-import { LoanManagement } from "@/components/loan-management";
+import { dashboardGreeting } from "@/lib/personalization";
 import {
   loanActualForCategoryMonth,
   loanAllocationForCategory,
@@ -130,7 +130,7 @@ const iconOptions = [
   ["circle", "Other"],
 ];
 
-const chartColors = ["#08a84f", "#3c82c4", "#d28a28", "#8070c5", "#24a69a", "#ce6d72", "#ae78bd"];
+const chartColors = ["#006bd6", "#bf4800", "#248a3d", "#8944ab", "#4f52bd", "#ce6d72", "#24a69a"];
 
 function money(amount: number, currency: string) {
   const safeAmount = Number.isFinite(amount) ? roundMoney(Object.is(amount, -0) ? 0 : amount) : 0;
@@ -221,12 +221,12 @@ function createIncomeDraft(source?: IncomeSource, defaultCurrency = "PHP", curre
 function createCategoryDraft(category?: BudgetCategory): CategoryDraft {
   return category
     ? { id: category.id, name: category.name, color: category.color, icon: category.icon, notes: category.notes }
-    : { id: "", name: "", color: "#08a84f", icon: "circle", notes: "" };
+    : { id: "", name: "", color: "#006bd6", icon: "circle", notes: "" };
 }
 
 function gradient(values: { value: number; color: string }[]) {
   const total = values.reduce((sum, item) => sum + item.value, 0);
-  if (!total) return "conic-gradient(#e9f1ec 0% 100%)";
+  if (!total) return "conic-gradient(var(--chart-empty) 0% 100%)";
   let position = 0;
   return `conic-gradient(${values.filter((item) => item.value > 0).map((item) => {
     const start = position;
@@ -240,6 +240,7 @@ export function BudgetModule({
   currentDate,
   defaultCurrency,
   nearLimitPercentage,
+  username = "",
   cards,
   data,
   loading,
@@ -250,6 +251,7 @@ export function BudgetModule({
   currentDate: string;
   defaultCurrency: string;
   nearLimitPercentage: number;
+  username?: string;
   cards: Card[];
   data: BudgetData;
   loading: boolean;
@@ -273,10 +275,9 @@ export function BudgetModule({
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [openSplitDetails, setOpenSplitDetails] = useState<Set<string>>(new Set());
-  const [budgetTab, setBudgetTab] = useState<"plan" | "loans" | "analytics">(() => {
+  const [budgetTab, setBudgetTab] = useState<"plan" | "analytics">(() => {
     if (typeof window === "undefined") return "plan";
     const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab === "loan-management" || tab === "loans") return "loans";
     return tab === "analytics" ? "analytics" : "plan";
   });
   const [creatingSubcategoryFor, setCreatingSubcategoryFor] = useState<string | null>(null);
@@ -1282,10 +1283,10 @@ export function BudgetModule({
       : modalComparison.allocated - modalComparison.actual,
   );
   const comparisonRows = [
-    { name: "Income", amount: modalComparison.income, color: "#08a84f" },
-    { name: "Allocated budget", amount: modalComparison.allocated, color: "#3c82c4" },
-    { name: "Actual spending", amount: modalComparison.actual, color: "#d28a28" },
-    { name: "Remaining funds", amount: modalComparison.remaining, color: "#24a69a" },
+    { name: "Income", amount: modalComparison.income, color: "#006bd6" },
+    { name: "Allocated budget", amount: modalComparison.allocated, color: "#8944ab" },
+    { name: "Actual spending", amount: modalComparison.actual, color: "#bf4800" },
+    { name: "Remaining funds", amount: modalComparison.remaining, color: "#248a3d" },
   ];
 
   function openExpandedChart(kind: BudgetChartKind, trigger: HTMLButtonElement) {
@@ -1302,8 +1303,8 @@ export function BudgetModule({
 
   return (
     <div className="page-content budget-content">
-      {budgetTab !== "loans" && <div className="page-heading budget-heading">
-        <div><h1>Budget Management</h1><p>Plan income and monitor spending across your connected modules.</p></div>
+      <div className="page-heading budget-heading">
+        <div className="budget-heading-copy"><h1>{dashboardGreeting(username)}</h1><p>Your budget plan, income and spending across every module, at a glance.</p></div>
         {budgetTab === "plan" && <div className="budget-heading-actions">
           <label className="budget-month-control">Budget month
             <input required type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} />
@@ -1318,10 +1319,9 @@ export function BudgetModule({
               ? <button className="button primary" type="button" disabled={loading} onClick={openBudgetSetup}><Plus size={15} /> {selectedPlan ? "Set up next budget" : "Create budget"}</button>
               : null}
         </div>}
-      </div>}
+      </div>
       <nav className="budget-tab-bar" aria-label="Budget sections">
         <button type="button" className={budgetTab === "plan" ? "active" : ""} onClick={() => { setBudgetTab("plan"); window.history.replaceState(null, "", window.location.pathname); }}><WalletCards size={14} /> Budget Plan</button>
-        <button type="button" className={budgetTab === "loans" ? "active" : ""} onClick={() => { setBudgetTab("loans"); window.history.replaceState(null, "", `${window.location.pathname}?tab=loan-management`); }}><Circle size={14} /> Loan Management <span>NEW</span></button>
         <button type="button" className={budgetTab === "analytics" ? "active" : ""} onClick={() => { setBudgetTab("analytics"); window.history.replaceState(null, "", `${window.location.pathname}?tab=analytics`); }}><TrendingUp size={14} /> Debt Snowball / Analytics</button>
       </nav>
       {previewMode && <div className="budget-info" role="status">Sign in to save income sources and monthly budget plans.</div>}
@@ -1386,10 +1386,10 @@ export function BudgetModule({
         </ChartCard>
         <ChartCard title="Income vs budget" empty={!displayIncome && !allocationTotal && !actualSpendingTotal} onExpand={(trigger) => openExpandedChart("income-vs-budget", trigger)}>
           <div className="budget-bar-chart">{[
-            ["Income", displayIncome, "#08a84f"],
-            ["Allocated budget", allocationTotal, "#3c82c4"],
-            ["Actual spending", actualSpendingTotal, "#d28a28"],
-            ["Remaining funds", Math.max(displayRemaining, 0), "#24a69a"],
+            ["Income", displayIncome, "#006bd6"],
+            ["Allocated budget", allocationTotal, "#8944ab"],
+            ["Actual spending", actualSpendingTotal, "#bf4800"],
+            ["Remaining funds", Math.max(displayRemaining, 0), "#248a3d"],
           ].map(([label, amount, color]) => <div className="budget-bar-row" key={String(label)}><span>{label}</span><div><i style={{ width: `${Math.min(100, Number(amount) / chartMaximum * 100)}%`, background: String(color) }} /></div><strong>{money(Number(amount), actuals.currency)}</strong></div>)}</div>
         </ChartCard>
       </section>
@@ -1649,14 +1649,6 @@ export function BudgetModule({
 
       </>}
 
-      {budgetTab === "loans" && <LoanManagement
-        previewMode={previewMode}
-        currentDate={currentDate}
-        currency={actuals.currency}
-        selectedMonth={selectedMonth}
-        data={data}
-        onRefresh={onRefresh}
-      />}
 
       {budgetTab === "analytics" && <section className="panel loan-analytics-placeholder">
         <TrendingUp size={30} />

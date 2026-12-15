@@ -200,3 +200,56 @@ export function validateLoanDraft({
   }
   return "";
 }
+
+export type LoanCutoffKey = "cutoff_1" | "cutoff_2";
+export type LoanCutoffWindow = { key: LoanCutoffKey; startDay: number; endDay: number };
+
+/** The installment of a loan that falls due in `month` (YYYY-MM), if any. */
+export function installmentForMonth(
+  loanId: string,
+  month: string,
+  installments: LoanInstallment[],
+) {
+  return installments
+    .filter((row) => row.loan_id === loanId && row.due_date.slice(0, 7) === month)
+    .sort((left, right) => left.installment_number - right.installment_number)[0] ?? null;
+}
+
+/** Which payday cutoff a day of the month belongs to; days outside the 1st window go to the 2nd. */
+export function cutoffForPaymentDay(day: number, cutoffs: LoanCutoffWindow[]): LoanCutoffKey {
+  const first = cutoffs.find((cutoff) => cutoff.key === "cutoff_1") ?? { startDay: 1, endDay: 15 };
+  return day >= first.startDay && day <= first.endDay ? "cutoff_1" : "cutoff_2";
+}
+
+/** Monthly loan obligation, paid and remaining amounts for active loans, optionally limited to one cutoff. */
+export function loanMonthTotals({
+  loans,
+  installments,
+  month,
+  cutoffs,
+  cutoffView = "all",
+}: {
+  loans: Loan[];
+  installments: LoanInstallment[];
+  month: string;
+  cutoffs: LoanCutoffWindow[];
+  cutoffView?: "all" | LoanCutoffKey;
+}) {
+  let obligation = 0;
+  let paid = 0;
+  for (const loan of loans) {
+    if (loan.status !== "ACTIVE") continue;
+    const installment = installmentForMonth(loan.id, month, installments);
+    if (!installment) continue;
+    const cutoff = cutoffForPaymentDay(Number(installment.due_date.slice(8, 10)), cutoffs);
+    if (cutoffView !== "all" && cutoff !== cutoffView) continue;
+    const amount = nonNegativeMoney(installment.payment_amount);
+    obligation += amount;
+    if (installment.status === "PAID") paid += amount;
+  }
+  return {
+    obligation: roundMoney(obligation),
+    paid: roundMoney(paid),
+    remaining: roundMoney(Math.max(0, obligation - paid)),
+  };
+}

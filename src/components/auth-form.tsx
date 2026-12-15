@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Leaf, LockKeyhole, Mail, Ticket } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, LockKeyhole, Mail, Ticket } from "lucide-react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { BrandMark } from "@/components/brand-mark";
 
 type AuthFormProps = {
   initialError?: string;
@@ -99,7 +100,7 @@ export function AuthForm({ initialError }: AuthFormProps) {
       }
 
       form.reset();
-      window.location.replace("/");
+      window.location.replace("/dashboard");
     } catch (caught) {
       const errorMessage = caught instanceof Error ? caught.message : "Authentication failed. Try again.";
       setError(
@@ -150,7 +151,7 @@ export function AuthForm({ initialError }: AuthFormProps) {
     <main className="auth-page">
       <Link href="/" className="back-link"><ArrowLeft size={17} /> Back to Budyetti</Link>
       <section className="auth-card">
-        <div className="brand auth-brand"><span className="brand-mark"><Leaf size={22} /></span><span>Budyetti</span></div>
+        <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
         <div className="auth-intro">
           <h1>{mode === "sign-in" ? "Welcome back" : "Create your account"}</h1>
           <p>{mode === "sign-in" ? "Manage your credit cards and statements in one secure place." : "A private place to manage your credit card dues."}</p>

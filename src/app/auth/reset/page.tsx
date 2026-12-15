@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { BrandMark } from "@/components/brand-mark";
 
 export default function ResetPasswordPage() {
   const [message, setMessage] = useState("");
@@ -37,7 +37,7 @@ export default function ResetPasswordPage() {
   }
 
   return <main className="auth-page"><section className="auth-card">
-    <div className="brand auth-brand"><span className="brand-mark"><LockKeyhole size={21} /></span><span>Budyetti</span></div>
+    <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
     <div className="auth-intro"><h1>Choose a new password</h1><p>Use at least 8 characters.</p></div>
     <form className="form-stack" onSubmit={submit}>
       <label className="form-field">New password<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>

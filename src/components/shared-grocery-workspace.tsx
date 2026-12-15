@@ -20,6 +20,7 @@ import {
   type SharedGroceryState,
 } from "@/lib/grocery-sharing";
 import { groceryItemCategory, type GroceryItemCategory } from "@/lib/grocery-cart";
+import { BrandMark } from "@/components/brand-mark";
 
 type Draft = { id: string; name: string; quantity: string; unit: string; unit_price: string };
 const emptyDraft: Draft = { id: "", name: "", quantity: "1", unit: "pc", unit_price: "" };
@@ -168,7 +169,7 @@ export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
 
   return <main className="shared-grocery-page">
     <header className="shared-grocery-status">
-      <span className="brand"><span className="brand-mark"><Leaf size={20} /></span><span>Budyetti</span></span>
+      <span className="brand"><BrandMark size={32} /><span>Budyetti</span></span>
       <span>Shared List • Managed by {state.owner_name}</span>
       <strong><Clock3 size={15} /> Time Remaining: {remaining}</strong>
       <button className="icon-button" aria-label="Leave shared session" title="Leave shared session" disabled={busy} onClick={() => void leaveSession()}><LogOut size={17} /></button>

@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "Add-Type -AssemblyName System.IO.Compression.FileSystem;" ^
   "try {" ^
   "  New-Item -ItemType Directory -Path $staging | Out-Null;" ^
-  "  $excluded = @('.git', '.next', 'node_modules', 'hostinger-deploy.zip', '.env.local');" ^
+  "  $excluded = @('.git', '.next', 'node_modules', 'hostinger-deploy.zip', '.env.local', '.claude', '.venv');" ^
   "  Get-ChildItem -Force | Where-Object { $excluded -notcontains $_.Name } | ForEach-Object { Copy-Item $_.FullName -Destination $staging -Recurse -Force };" ^
   "  if (Test-Path $archive) { Remove-Item $archive -Force };" ^
   "  Get-ChildItem $staging -Filter '*.zip' -File | Remove-Item -Force;" ^
