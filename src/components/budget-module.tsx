@@ -1406,18 +1406,6 @@ export function BudgetModule({
               <div className="budget-source-actions"><button className="icon-button" disabled={previewMode} aria-label={`Edit ${source.name}`} onClick={() => { setIncomeDraft(createIncomeDraft(source)); setShowIncomeForm(true); }}><PencilLine size={15} /></button><button className="icon-button danger-text" disabled={previewMode} aria-label={`Remove ${source.name}`} title={`Remove ${source.name}`} onClick={() => void deleteIncome(source)}><Trash2 size={15} /></button></div>
             </article>)}</div> : <p className="budget-empty-copy">Add income sources to calculate monthly income.</p>}
           </section>
-
-          <section className="panel budget-summary-insights" aria-label="Budget summary and insights">
-            <div className="panel-heading"><div className="section-title"><WalletCards size={18} /><h2>Budget Summary &amp; Insights</h2></div></div>
-            <div className="budget-summary-insights-grid">
-              <article><span>Available Income</span><strong>{money(displayIncome, actuals.currency)}</strong></article>
-              <article><span>Allocated</span><strong>{money(allocationTotal, actuals.currency)}</strong></article>
-              <article><span>Unallocated Income</span><strong className={displayUnallocated < 0 ? "budget-over-limit" : ""}>{money(displayUnallocated, actuals.currency)}</strong></article>
-              <article><span>Allocation Percentage</span><strong>{allocationPercentage.toFixed(1)}%</strong></article>
-              <article><span>Total Budget Categories</span><strong>{data.categories.length}</strong></article>
-              <article><span>Largest Allocation Category</span><strong>{largestAllocationCategory?.amount ? largestAllocationCategory.name : actuals.topCategory?.category_name ?? "—"}</strong></article>
-            </div>
-          </section>
         </div>
 
         <section className="panel budget-section budget-allocation-panel">
