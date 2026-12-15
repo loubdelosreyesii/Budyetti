@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
 import {
   amortizationPayment,
   cutoffForPaymentDay,
+  ensureLoanCategory,
   generateLoanSchedule,
   installmentForMonth,
   loanMonthTotals,
@@ -45,6 +47,7 @@ function installment(overrides: Partial<LoanInstallment> = {}): LoanInstallment 
     status: "SCHEDULED",
     paid_date: null,
     synced_to_budget: true,
+    paid_income_source_id: null,
     created_at: "",
     updated_at: "",
     ...overrides,
@@ -107,4 +110,82 @@ test("loan page helpers pick this month's installment, its cutoff and the monthl
   assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs }), { obligation: 3500.5, paid: 1000, remaining: 2500.5 });
   assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs, cutoffView: "cutoff_1" }), { obligation: 1000, paid: 1000, remaining: 0 });
   assert.deepEqual(loanMonthTotals({ loans, installments: rows, month: "2026-03", cutoffs, cutoffView: "cutoff_2" }), { obligation: 2500.5, paid: 0, remaining: 2500.5 });
+});
+
+type CategoryRow = { id: string; user_id: string; name: string; deleted_at: string | null };
+
+/** A real Supabase client over an in-memory budget_categories table with its unique name rule. */
+function categoryClient(rows: CategoryRow[], failReads = false) {
+  const methods: string[] = [];
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const client = createClient("http://localhost", "test-key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const method = init?.method ?? "GET";
+        methods.push(method);
+        if (method === "GET" && failReads) return json({ message: "lookup failed" }, 400);
+        const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
+        const matches = rows.filter((row) => (["id", "user_id", "name"] as const).every((key) => {
+          const filter = url.searchParams.get(key);
+          return !filter || filter === `eq.${row[key]}`;
+        }));
+        if (method === "POST") {
+          const body = JSON.parse(String(init?.body));
+          if (rows.some((row) => row.user_id === body.user_id && row.name === body.name)) {
+            return json({ message: "duplicate key value", code: "23505" }, 409);
+          }
+          const row = { id: "created", deleted_at: null, ...body };
+          rows.push(row);
+          return json(single ? row : [row], 201);
+        }
+        if (method === "PATCH") matches.forEach((row) => Object.assign(row, JSON.parse(String(init?.body))));
+        if (method === "DELETE") matches.forEach((row) => rows.splice(rows.indexOf(row), 1));
+        return json(single ? matches[0] : matches);
+      },
+    },
+  });
+  return { client, methods };
+}
+
+const categoryName = "MG ZS Car Loan - Monthly Amortization";
+
+test("loan category reuses an active category and never removes it", async () => {
+  const rows: CategoryRow[] = [{ id: "active", user_id: "user-1", name: categoryName, deleted_at: null }];
+  const { client, methods } = categoryClient(rows);
+  const category = await ensureLoanCategory(client, "user-1", " MG ZS Car Loan ");
+  assert.equal(category.id, "active");
+  await category.undo();
+  assert.deepEqual(methods, ["GET"]);
+  assert.equal(rows.length, 1);
+});
+
+test("loan category restores a deleted category and hides it again on undo", async () => {
+  const deletedAt = "2026-12-15T00:00:00Z";
+  const rows: CategoryRow[] = [{ id: "hidden", user_id: "user-1", name: categoryName, deleted_at: deletedAt }];
+  const { client, methods } = categoryClient(rows);
+  const category = await ensureLoanCategory(client, "user-1", "MG ZS Car Loan");
+  assert.equal(category.id, "hidden");
+  assert.equal(rows[0].deleted_at, null);
+  await category.undo();
+  assert.equal(rows[0].deleted_at, deletedAt);
+  assert.ok(!methods.includes("POST") && !methods.includes("DELETE"));
+});
+
+test("loan category is created when the user has none and removed on undo", async () => {
+  const rows: CategoryRow[] = [{ id: "other", user_id: "user-2", name: categoryName, deleted_at: null }];
+  const { client } = categoryClient(rows);
+  const category = await ensureLoanCategory(client, "user-1", "MG ZS Car Loan");
+  assert.equal(category.id, "created");
+  assert.equal(rows.length, 2);
+  await category.undo();
+  assert.deepEqual(rows.map((row) => row.id), ["other"]);
+});
+
+test("loan category stops when the lookup fails", async () => {
+  const { client, methods } = categoryClient([], true);
+  await assert.rejects(ensureLoanCategory(client, "user-1", "MG ZS Car Loan"), /lookup failed/);
+  assert.ok(!methods.includes("POST"));
 });

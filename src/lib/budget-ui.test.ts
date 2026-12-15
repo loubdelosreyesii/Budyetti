@@ -15,6 +15,7 @@ const loanMigration = readFileSync("supabase/migrations/202612120003_loan_manage
 const cutoffMigration = readFileSync("supabase/migrations/202612130002_budget_payday_cutoffs.sql", "utf8");
 const splitSaveFixMigration = readFileSync("supabase/migrations/202612130003_fix_budget_split_save.sql", "utf8");
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
+const loanPaymentMigration = readFileSync("supabase/migrations/202612150001_loan_payment_income_source.sql", "utf8");
 const incomeManagement = readFileSync("src/components/income-management.tsx", "utf8");
 const incomeRoute = readFileSync("src/app/income/page.tsx", "utf8");
 const setupWizard = readFileSync("src/components/budget-setup-wizard.tsx", "utf8");
@@ -334,6 +335,16 @@ test("Income vs Budget uses the same authoritative category actual-spending roll
   assert.match(component, /actual: modalCategoryRow\?\.actual \?\? modalActualSpendingTotal/);
   assert.match(component, /modalDisplayIncome - modalActualSpendingTotal/);
   assert.match(component, /value=\{money\(actualSpendingTotal/);
+});
+
+test("marking a loan installment paid asks for the income source to deduct", () => {
+  assert.equal(loanManagement.match(/openPayment\(installment\)\}?>/g)?.length, 2);
+  assert.doesNotMatch(loanManagement, /onClick=\{[^}]*changeInstallment\(installment, true\)/);
+  assert.match(loanManagement, /paid_income_source_id: paid \? incomeSourceId : null/);
+  assert.match(loanManagement, /Mark as paid without deducting/);
+  assert.match(incomeManagement, /Left after loan payments/);
+  assert.match(loanPaymentMigration, /add column paid_income_source_id uuid\s+references public\.budget_income_sources \(id\) on delete set null/);
+  assert.match(loanPaymentMigration, /source\.user_id = \(select auth\.uid\(\)\)/);
 });
 
 test("income has its own page and menu item instead of a section in Overview", () => {

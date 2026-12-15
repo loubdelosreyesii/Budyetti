@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 
 function roundMoney(amount: number) {
@@ -251,5 +252,63 @@ export function loanMonthTotals({
     obligation: roundMoney(obligation),
     paid: roundMoney(paid),
     remaining: roundMoney(Math.max(0, obligation - paid)),
+  };
+}
+
+/**
+ * Finds, restores, or creates the Budget Plan category for a loan.
+ * Deleted categories are only hidden and keep their name, so inserting without
+ * checking would break the unique (user_id, name) constraint.
+ * `undo` puts the category back as it was if the loan cannot be saved.
+ */
+export async function ensureLoanCategory(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  loanName: string,
+): Promise<{ id: string; undo: () => Promise<void> }> {
+  const name = `${loanName.trim()} - Monthly Amortization`;
+  const { data: found, error: findError } = await supabase
+    .from("budget_categories")
+    .select("id, deleted_at")
+    .eq("user_id", userId)
+    .eq("name", name)
+    .maybeSingle();
+  if (findError) throw new Error(findError.message);
+
+  if (found && !found.deleted_at) return { id: found.id, undo: async () => {} };
+
+  if (found) {
+    const { error: restoreError } = await supabase
+      .from("budget_categories")
+      .update({ deleted_at: null })
+      .eq("id", found.id)
+      .select("id")
+      .single();
+    if (restoreError) throw new Error(restoreError.message);
+    return {
+      id: found.id,
+      undo: async () => {
+        await supabase.from("budget_categories").update({ deleted_at: found.deleted_at }).eq("id", found.id);
+      },
+    };
+  }
+
+  const { data: created, error: createError } = await supabase
+    .from("budget_categories")
+    .insert({
+      user_id: userId,
+      name,
+      color: "#006bd6",
+      icon: "home",
+      notes: "Automatically created for recurring loan amortization.",
+    })
+    .select("id")
+    .single();
+  if (createError) throw new Error(createError.message);
+  return {
+    id: created.id,
+    undo: async () => {
+      await supabase.from("budget_categories").delete().eq("id", created.id);
+    },
   };
 }

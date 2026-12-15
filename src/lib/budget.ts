@@ -119,6 +119,19 @@ export function monthlyIncomeTotals(sources: IncomeSource[]) {
     .map(([currency, amount]) => ({ currency, amount }));
 }
 
+/** What is left of a source's monthly income after the loan payments made from it that month. */
+export function incomeSourceMonth(source: IncomeSource, installments: LoanInstallment[], month: string) {
+  const monthlyAmount = monthlyIncomeAmount(Number(source.amount), source.frequency);
+  const loanPayments = roundMoney(installments
+    .filter((row) =>
+      row.paid_income_source_id === source.id &&
+      row.status === "PAID" &&
+      (row.paid_date ?? row.due_date).slice(0, 7) === month,
+    )
+    .reduce((total, row) => total + Number(row.payment_amount), 0));
+  return { monthlyAmount, loanPayments, remaining: roundMoney(monthlyAmount - loanPayments) };
+}
+
 export function startingAmountTotals(sources: IncomeSource[]) {
   const amounts = new Map<string, number>();
   for (const source of sources) {

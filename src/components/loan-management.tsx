@@ -19,6 +19,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   amortizationPayment,
   cutoffForPaymentDay,
+  ensureLoanCategory,
   generateLoanSchedule,
   installmentDisplayStatus,
   installmentForMonth,
@@ -29,7 +30,7 @@ import {
   type LoanCutoffKey,
   type LoanInstallment,
 } from "@/lib/loans";
-import { roundMoney } from "@/lib/budget";
+import { incomeSourceMonth, roundMoney } from "@/lib/budget";
 import type { BudgetData } from "@/lib/use-budget-data";
 
 type LoanDraft = {
@@ -161,6 +162,8 @@ export function LoanManagement({
   const [draft, setDraft] = useState<LoanDraft>(createDraft(currentDate));
   const [saving, setSaving] = useState(false);
   const [processingId, setProcessingId] = useState("");
+  const [paymentTarget, setPaymentTarget] = useState<LoanInstallment | null>(null);
+  const [paymentSourceId, setPaymentSourceId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [page, setPage] = useState(0);
@@ -173,6 +176,9 @@ export function LoanManagement({
   const pageSize = showEntire ? Math.max(1, selectedSchedule.length) : 6;
   const pageRows = selectedSchedule.slice(page * pageSize, page * pageSize + pageSize);
   const pageCount = Math.max(1, Math.ceil(selectedSchedule.length / pageSize));
+  const paymentSources = data.incomeSources
+    .filter((source) => source.active && source.currency === currency)
+    .map((source) => ({ source, ...incomeSourceMonth(source, data.loanInstallments, month) }));
   const monthTotals = loanMonthTotals({
     loans,
     installments: data.loanInstallments,
@@ -206,7 +212,10 @@ export function LoanManagement({
   });
 
   function openForm(loan?: Loan) {
-    setDraft(createDraft(currentDate, loan));
+    const nextDraft = createDraft(currentDate, loan);
+    // Deleted categories are not loaded, so a link to one is shown and saved as "Not linked".
+    if (!data.categories.some((category) => category.id === nextDraft.linkedCategoryId)) nextDraft.linkedCategoryId = "";
+    setDraft(nextDraft);
     setError("");
     setShowForm(true);
   }
@@ -248,26 +257,17 @@ export function LoanManagement({
     }
 
     let categoryId = draft.linkedCategoryId || null;
-    let createdCategoryId = "";
+    let undoCategory = async () => {};
     if (draft.autoCreateCategory) {
-      const { data: category, error: categoryError } = await supabase
-        .from("budget_categories")
-        .insert({
-          user_id: user.id,
-          name: `${draft.name.trim()} - Monthly Amortization`,
-          color: "#006bd6",
-          icon: "home",
-          notes: "Automatically created for recurring loan amortization.",
-        })
-        .select("*")
-        .single();
-      if (categoryError || !category) {
-        setError(categoryError?.message ?? "The linked budget category could not be created.");
+      try {
+        const category = await ensureLoanCategory(supabase, user.id, draft.name);
+        categoryId = category.id;
+        undoCategory = category.undo;
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "The linked budget category could not be created.");
         setSaving(false);
         return;
       }
-      categoryId = category.id;
-      createdCategoryId = category.id;
     }
 
     const existing = loans.find((loan) => loan.id === draft.id);
@@ -299,7 +299,7 @@ export function LoanManagement({
         }).eq("id", existing.id).select("*").single()
       : await supabase.from("loans").insert(payload).select("*").single();
     if (result.error || !result.data) {
-      if (createdCategoryId) await supabase.from("budget_categories").delete().eq("id", createdCategoryId);
+      await undoCategory();
       setError(result.error?.message ?? "The loan could not be saved.");
       setSaving(false);
       return;
@@ -339,8 +339,11 @@ export function LoanManagement({
       : await supabase.from("loan_installments").insert(schedule);
     const scheduleError = scheduleResult.error;
     if (scheduleError) {
-      if (!existing) await supabase.from("loans").delete().eq("id", savedLoan.id);
-      if (createdCategoryId) await supabase.from("budget_categories").delete().eq("id", createdCategoryId);
+      // An edited loan is already saved with its category, so only a new loan is rolled back.
+      if (!existing) {
+        await supabase.from("loans").delete().eq("id", savedLoan.id);
+        await undoCategory();
+      }
       setError(scheduleError.message);
       setSaving(false);
       return;
@@ -365,7 +368,24 @@ export function LoanManagement({
     setSaving(false);
   }
 
-  async function changeInstallment(installment: LoanInstallment, paid: boolean) {
+  function incomeSourceName(installment: LoanInstallment | undefined) {
+    if (!installment?.paid_income_source_id || installment.status !== "PAID") return "";
+    return data.incomeSources.find((source) => source.id === installment.paid_income_source_id)?.name ?? "";
+  }
+
+  function openPayment(installment: LoanInstallment) {
+    setError("");
+    setPaymentSourceId(paymentSources.length === 1 ? paymentSources[0].source.id : "");
+    setPaymentTarget(installment);
+  }
+
+  function closePayment() {
+    if (processingId) return;
+    setError("");
+    setPaymentTarget(null);
+  }
+
+  async function changeInstallment(installment: LoanInstallment, paid: boolean, incomeSourceId: string | null = null) {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setError("Connect Supabase to update loan payments.");
@@ -379,12 +399,17 @@ export function LoanManagement({
         status: paid ? "PAID" : installment.due_date < currentDate ? "OVERDUE" : "SCHEDULED",
         paid_date: paid ? currentDate : null,
         synced_to_budget: paid,
+        paid_income_source_id: paid ? incomeSourceId : null,
       })
       .eq("id", installment.id);
     if (updateError) setError(updateError.message);
     else {
       await onRefresh();
-      setNotice(paid ? "Installment marked as paid and added to budget actuals." : "Installment marked as unpaid.");
+      setPaymentTarget(null);
+      const sourceName = data.incomeSources.find((source) => source.id === incomeSourceId)?.name;
+      setNotice(paid
+        ? sourceName ? `Installment marked as paid and deducted from ${sourceName}.` : "Installment marked as paid and added to budget actuals."
+        : "Installment marked as unpaid.");
       window.setTimeout(() => setNotice(""), 4000);
     }
     setProcessingId("");
@@ -409,6 +434,12 @@ export function LoanManagement({
     setProcessingId("");
   }
 
+  const paymentLoan = loans.find((loan) => loan.id === paymentTarget?.loan_id);
+  const paymentAmount = Number(paymentTarget?.payment_amount ?? 0);
+  const paymentSource = paymentSources.find(({ source }) => source.id === paymentSourceId);
+  const remainingAfterPayment = paymentSource ? roundMoney(paymentSource.remaining - paymentAmount) : 0;
+  const payingInstallment = Boolean(paymentTarget && processingId === paymentTarget.id);
+
   const selectedSummary = selectedLoan
     ? loanSummary(selectedLoan, data.loanInstallments, currentDate)
     : null;
@@ -419,7 +450,7 @@ export function LoanManagement({
       <button className="button primary" disabled={previewMode} onClick={() => openForm()}><Plus size={16} /> Add Loan</button>
     </div>
     {previewMode && <div className="budget-info">Sign in to add loans and sync recurring obligations.</div>}
-    {(error || notice) && <div className={error ? "budget-error" : "budget-notice"} role={error ? "alert" : "status"}>{notice || error}{error && <button className="icon-button" aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button>}</div>}
+    {((error && !paymentTarget) || notice) && <div className={error ? "budget-error" : "budget-notice"} role={error ? "alert" : "status"}>{notice || error}{error && <button className="icon-button" aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button>}</div>}
 
     <section className="loan-metric-grid" aria-label="Loan summary">
       <div className="loan-metric balance"><span>Total Loan Balance</span><strong>{money(totalBalance, currency)}</strong><small>Across {loans.filter((loan) => loan.status === "ACTIVE").length} active {loans.filter((loan) => loan.status === "ACTIVE").length === 1 ? "loan" : "loans"}</small></div>
@@ -467,7 +498,7 @@ export function LoanManagement({
               <td data-label="Cutoff"><span className={`loan-cutoff-pill ${cutoff}`}>{cutoffLabel(cutoff)}</span></td>
               <td data-label="Monthly Amount"><strong>{money(Number(installment?.payment_amount ?? loan.monthly_amortization), currency)}</strong></td>
               <td data-label="Status">{installment
-                ? <button type="button" className={`loan-status-toggle ${paid ? "paid" : "scheduled"}`} aria-pressed={paid} title={paid ? "Mark as scheduled" : "Mark as paid"} disabled={previewMode || busy} onClick={() => void changeInstallment(installment, !paid)}>{paid ? <Check size={12} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}{busy ? "Updating…" : paid ? "Paid" : "Scheduled"}</button>
+                ? <><button type="button" className={`loan-status-toggle ${paid ? "paid" : "scheduled"}`} aria-pressed={paid} title={paid ? "Mark as scheduled" : "Mark as paid"} disabled={previewMode || busy} onClick={() => paid ? void changeInstallment(installment, false) : openPayment(installment)}>{paid ? <Check size={12} aria-hidden="true" /> : <Clock3 size={12} aria-hidden="true" />}{busy ? "Updating…" : paid ? "Paid" : "Scheduled"}</button>{incomeSourceName(installment) && <small className="loan-paid-from">Paid from {incomeSourceName(installment)}</small>}</>
                 : <span className="loan-status-none">No payment this month</span>}</td>
               <td className="loan-row-actions">
                 <button className="icon-button" type="button" disabled={previewMode || busy} aria-label={`Edit ${loan.name}`} onClick={() => openForm(loan)}><PencilLine size={15} /></button>
@@ -497,10 +528,10 @@ export function LoanManagement({
             <td data-label="Payment Date">{dateLabel(installment.due_date)}</td>
             <td data-label="Installment #">#{installment.installment_number} / {selectedLoan.duration_months}</td>
             <td data-label="Payment Amount">{money(Number(installment.payment_amount), currency)}</td>
-            <td data-label="Budget Status"><span className={`loan-status ${displayStatus.toLocaleLowerCase()}`}>{displayStatus === "PAID" ? <Check size={11} /> : <i />} {label}</span></td>
+            <td data-label="Budget Status"><span className={`loan-status ${displayStatus.toLocaleLowerCase()}`}>{displayStatus === "PAID" ? <Check size={11} /> : <i />} {label}</span>{incomeSourceName(installment) && <small className="loan-paid-from">Paid from {incomeSourceName(installment)}</small>}</td>
             <td data-label="Action">{displayStatus === "PAID"
               ? <button className="text-button" disabled={processingId === installment.id || previewMode} onClick={() => void changeInstallment(installment, false)}>Mark Unpaid</button>
-              : <button className="button secondary small" disabled={processingId === installment.id || previewMode} onClick={() => void changeInstallment(installment, true)}>{processingId === installment.id ? "Updating…" : "Mark as Paid"}</button>}
+              : <button className="button secondary small" disabled={processingId === installment.id || previewMode} onClick={() => openPayment(installment)}>{processingId === installment.id ? "Updating…" : "Mark as Paid"}</button>}
             </td>
           </tr>;
         })}</tbody>
@@ -511,6 +542,24 @@ export function LoanManagement({
       </div>
     </section>}
 
+    {paymentTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closePayment(); }}>
+      <section className="modal-card loan-payment-modal" role="dialog" aria-modal="true" aria-labelledby="loan-payment-title">
+        <div className="modal-heading"><div><h2 id="loan-payment-title">Mark installment as paid</h2><p>Choose the income source that pays for it.</p></div><button className="icon-button" type="button" disabled={payingInstallment} onClick={closePayment} aria-label="Close"><X size={18} /></button></div>
+        <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void changeInstallment(paymentTarget, true, paymentSource?.source.id ?? null); }}>
+          <div className="loan-payment-summary"><span><strong>{paymentLoan?.name}</strong><small>Installment #{paymentTarget.installment_number} · Due {dateLabel(paymentTarget.due_date)}</small></span><b>{money(paymentAmount, currency)}</b></div>
+          {paymentSources.length
+            ? <fieldset className="loan-payment-sources" disabled={payingInstallment}><legend>Income source</legend>{paymentSources.map(({ source, remaining }) => <label key={source.id} className={source.id === paymentSourceId ? "chosen" : undefined}>
+              <input type="radio" name="loan-payment-source" required checked={source.id === paymentSourceId} onChange={() => setPaymentSourceId(source.id)} />
+              <span>{source.name}</span><span className="loan-payment-left"><strong>{money(remaining, currency)}</strong><small>left this month</small></span>
+            </label>)}</fieldset>
+            : <p className="budget-info">You have no active income source in {currency}. Add one on the Income page, or mark this as paid without deducting it.</p>}
+          {paymentSource && <p className="loan-payment-after">Left in {paymentSource.source.name} after this payment <strong>{money(remainingAfterPayment, currency)}</strong></p>}
+          {paymentSource && remainingAfterPayment < 0 && <p className="loan-payment-warning" role="status">{paymentSource.source.name} is short by {money(-remainingAfterPayment, currency)} this month. You can still confirm if you paid with other money.</p>}
+          {error && <p className="budget-error" role="alert">{error}</p>}
+          <div className="modal-actions"><button type="button" className="button secondary" disabled={payingInstallment} onClick={closePayment}>Cancel</button><button type="submit" className="button primary" disabled={payingInstallment || (paymentSources.length > 0 && !paymentSource)}>{payingInstallment ? "Saving…" : paymentSources.length ? "Confirm payment" : "Mark as paid without deducting"}</button></div>
+        </form>
+      </section>
+    </div>}
 
     {showForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowForm(false); }}>
       <section className="modal-card loan-modal" role="dialog" aria-modal="true" aria-labelledby="loan-form-title">

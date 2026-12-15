@@ -489,6 +489,7 @@ export type Database = {
           status: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
           paid_date: string | null;
           synced_to_budget: boolean;
+          paid_income_source_id: string | null;
           created_at: string;
           updated_at: string;
         },
@@ -503,6 +504,7 @@ export type Database = {
           status?: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
           paid_date?: string | null;
           synced_to_budget?: boolean;
+          paid_income_source_id?: string | null;
         },
         Partial<{
           due_date: string;
@@ -513,6 +515,7 @@ export type Database = {
           status: "PAID" | "UPCOMING" | "SCHEDULED" | "OVERDUE";
           paid_date: string | null;
           synced_to_budget: boolean;
+          paid_income_source_id: string | null;
         }>
       >;
       card_payments: Table<

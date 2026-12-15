@@ -913,6 +913,28 @@ a { color: inherit; text-decoration: none; }
   .loan-row-actions .icon-button { display: inline-grid; width: 32px; height: 32px; vertical-align: middle; }
   .loan-table td[data-label="Payment Date"] { white-space: nowrap; }
   .loan-no-results { margin: 0; padding: 24px 0; color: #808084; text-align: center; }
+  .loan-paid-from { display: block; margin-top: 3px; color: #717175; font-size: 12px; }
+  .loan-payment-modal { width: min(100%,480px); }
+  .loan-payment-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid #ebebee; border-radius: 8px; background: #fbfbfc; }
+  .loan-payment-summary > span { display: grid; min-width: 0; gap: 2px; }
+  .loan-payment-summary strong { color: #424245; font-size: 14px; overflow-wrap: anywhere; }
+  .loan-payment-summary small { color: #717175; font-size: 13px; }
+  .loan-payment-summary b { color: #17559c; font-size: 17px; white-space: nowrap; }
+  .loan-payment-sources { display: grid; min-width: 0; gap: 7px; margin: 0; padding: 0; border: 0; }
+  .loan-payment-sources legend { margin-bottom: 7px; padding: 0; color: #515155; font-size: 14px; font-weight: 600; }
+  .loan-payment-sources label { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 7px 12px; border: 1px solid #e7e7eb; border-radius: 8px; color: #424245; font-size: 14px; cursor: pointer; }
+  .loan-payment-sources label.chosen { border-color: #9cc7fd; background: #fafafc; }
+  .loan-payment-sources label > span { overflow-wrap: anywhere; }
+  .loan-payment-sources input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); }
+  .loan-payment-left { display: grid; text-align: right; }
+  .loan-payment-left strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .loan-payment-left small { color: #717175; font-size: 12px; }
+  .loan-payment-after { display: flex; justify-content: space-between; gap: 12px; margin: 0; color: #646468; font-size: 13px; }
+  .loan-payment-after strong { color: #424245; white-space: nowrap; }
+  .loan-payment-warning { margin: 0; padding: 9px 11px; border: 1px solid #f1dcad; border-radius: 7px; background: #fff9e9; color: #86641c; font-size: 13px; }
+  .loan-payment-modal .budget-error,.loan-payment-modal .budget-info { margin: 0; }
+  .income-source-deduction strong { color: #424245; }
+  .income-source-deduction strong.short { color: #a63834; }
   .loan-schedule-panel { min-width: 0; padding: 0 12px 10px; }
   .loan-schedule-panel .panel-heading { margin: 0 -12px; border-bottom: 1px solid #f0f0f2; }
   .loan-schedule-panel .panel-heading > div > p { margin: 3px 0 0 26px; color: #818185; font-size: 13px; }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { LoanInstallment } from "./loans.ts";
 import {
   budgetDraftHasChanges,
   budgetStatus,
@@ -42,6 +43,7 @@ import {
   type BudgetPlan,
   type CardPayment,
   type GroceryCart,
+  incomeSourceMonth,
   savedIncomeHistory,
   startingAmountTotals,
   type IncomeSource,
@@ -69,6 +71,25 @@ test("monthly income totals remain separated by saved currency", () => {
     { currency: "PHP", amount: 80000 },
     { currency: "USD", amount: 500 },
   ]);
+});
+
+test("an income source loses only the loan payments made from it that month", () => {
+  const source = { id: "salary", amount: 60000, frequency: "monthly" } as IncomeSource;
+  const payment = (values: Partial<LoanInstallment>) => ({
+    paid_income_source_id: "salary", status: "PAID", payment_amount: 14583,
+    paid_date: "2026-12-15", due_date: "2026-11-12", ...values,
+  }) as LoanInstallment;
+  const installments = [
+    payment({}),
+    payment({ payment_amount: 1000.5, paid_date: null, due_date: "2026-12-01" }),
+    payment({ paid_date: "2026-11-30" }),
+    payment({ paid_income_source_id: "freelance" }),
+    payment({ paid_income_source_id: null }),
+    payment({ status: "SCHEDULED" }),
+  ];
+  assert.deepEqual(incomeSourceMonth(source, installments, "2026-12"), { monthlyAmount: 60000, loanPayments: 15583.5, remaining: 44416.5 });
+  assert.deepEqual(incomeSourceMonth(source, installments, "2027-01"), { monthlyAmount: 60000, loanPayments: 0, remaining: 60000 });
+  assert.equal(incomeSourceMonth({ ...source, amount: 120000, frequency: "yearly" }, installments, "2026-12").remaining, -5583.5);
 });
 
 test("starting amount totals use enabled amounts from active sources per currency", () => {

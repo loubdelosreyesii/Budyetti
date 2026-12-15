@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { InteractiveDonut } from "@/components/budget-module";
 import {
   incomeFrequencies,
+  incomeSourceMonth,
   incomeTypes,
   monthlyIncomeAmount,
   monthlyIncomeTotals,
@@ -115,7 +116,7 @@ export function IncomeManagement({
   const snapshotRows = data.incomeSnapshots.filter((source) => source.plan_id === selectedPlan?.id);
   const monthlySourceRows = data.incomeSources.map((source) => ({
     source,
-    monthlyAmount: monthlyIncomeAmount(Number(source.amount), source.frequency),
+    ...incomeSourceMonth(source, data.loanInstallments, currentMonth),
   }));
   const activeCount = data.incomeSources.filter((source) => source.active).length;
   const inactiveCount = data.incomeSources.length - activeCount;
@@ -270,8 +271,8 @@ export function IncomeManagement({
 
       <section className="panel budget-section">
         <div className="panel-heading"><div className="section-title"><TrendingUp size={18} /><h2>Income sources</h2></div></div>
-        {monthlySourceRows.length ? <div className="budget-source-list">{monthlySourceRows.map(({ source, monthlyAmount }) => <article className={!source.active ? "budget-source inactive" : "budget-source"} key={source.id}>
-              <div className="budget-source-copy"><strong>{source.name}</strong><span>{incomeTypes.find(([value]) => value === source.income_type)?.[1] ?? source.income_type} · {source.frequency}</span>{source.starting_amount_enabled && <small>Starting amount · {money(Number(source.starting_amount), source.currency)}</small>}{source.notes && <small>{source.notes}</small>}</div>
+        {monthlySourceRows.length ? <div className="budget-source-list">{monthlySourceRows.map(({ source, monthlyAmount, loanPayments, remaining }) => <article className={!source.active ? "budget-source inactive" : "budget-source"} key={source.id}>
+              <div className="budget-source-copy"><strong>{source.name}</strong><span>{incomeTypes.find(([value]) => value === source.income_type)?.[1] ?? source.income_type} · {source.frequency}</span>{source.starting_amount_enabled && <small>Starting amount · {money(Number(source.starting_amount), source.currency)}</small>}{source.notes && <small>{source.notes}</small>}{loanPayments > 0 && <small className="income-source-deduction">Loan payments this month −{money(loanPayments, source.currency)} · Left after loan payments <strong className={remaining < 0 ? "short" : undefined}>{money(remaining, source.currency)}</strong></small>}</div>
               <div className="budget-source-value"><strong>{money(monthlyAmount, source.currency)}</strong><small>per month{!source.active ? " · inactive" : ""}</small></div>
               <div className="budget-source-actions"><button className="icon-button" disabled={previewMode} aria-label={`Edit ${source.name}`} onClick={() => { setError(""); setIncomeDraft(createIncomeDraft(source)); setShowIncomeForm(true); }}><PencilLine size={15} /></button><button className="icon-button danger-text" disabled={previewMode} aria-label={`Remove ${source.name}`} title={`Remove ${source.name}`} onClick={() => void deleteIncome(source)}><Trash2 size={15} /></button></div>
             </article>)}</div> : <p className="budget-empty-copy">Add income sources to calculate monthly income.</p>}

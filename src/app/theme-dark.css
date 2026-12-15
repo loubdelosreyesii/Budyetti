@@ -461,6 +461,22 @@
 :root.dark .loan-status-toggle.scheduled { border-color: #443903; background: #221f10; color: #f58e52; }
 :root.dark .loan-status-none { color: #818185; }
 :root.dark .loan-no-results { color: #919195; }
+:root.dark .loan-paid-from { color: #9e9ea2; }
+:root.dark .loan-payment-summary { border: 1px solid #363638; background: #1f1f1f; }
+:root.dark .loan-payment-summary strong { color: #cbcbcf; }
+:root.dark .loan-payment-summary small { color: #9e9ea2; }
+:root.dark .loan-payment-summary b { color: #93c1fd; }
+:root.dark .loan-payment-sources { border: 0; }
+:root.dark .loan-payment-sources legend { color: #bcbcc0; }
+:root.dark .loan-payment-sources label { border: 1px solid #38383b; color: #cbcbcf; }
+:root.dark .loan-payment-sources label.chosen { border-color: #9cc7fd; background: #1e1e20; }
+:root.dark .loan-payment-sources input { accent-color: var(--accent--text); }
+:root.dark .loan-payment-left small { color: #9e9ea2; }
+:root.dark .loan-payment-after { color: #aaaaae; }
+:root.dark .loan-payment-after strong { color: #cbcbcf; }
+:root.dark .loan-payment-warning { border: 1px solid #493b1a; background: #231d0f; color: #d0ac68; }
+:root.dark .income-source-deduction strong { color: #cbcbcf; }
+:root.dark .income-source-deduction strong.short { color: #ff938a; }
 :root.dark .loan-schedule-panel .panel-heading { border-bottom: 1px solid #353536; }
 :root.dark .loan-schedule-panel .panel-heading > div > p { color: #909094; }
 :root.dark .loan-summary-strip { border-bottom: 1px solid #353536; }
