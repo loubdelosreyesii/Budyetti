@@ -1524,7 +1524,7 @@ a { color: inherit; text-decoration: none; }
     .budget-setup-actions { position: sticky; bottom: 0; padding: 11px 14px; }
     .budget-setup-actions .button { min-height: 44px; }
     .budget-close-summary { grid-template-columns: 1fr; }
-    .budget-chart-backdrop { align-items: stretch; padding: 8px; }
+    .budget-chart-backdrop { align-items: center; padding: 8px; }
     .budget-chart-modal { width: 100%; max-height: calc(100vh - 16px); overflow-y: auto; border-radius: 10px; }
     .budget-chart-modal-heading { grid-template-columns: auto minmax(0,1fr) auto; gap: 9px; padding: 12px; }
     .budget-chart-modal-heading h2 { font-size: 17px; }
@@ -1808,7 +1808,13 @@ a { color: inherit; text-decoration: none; }
     .grocery-budget-metrics strong { font-size: 13px; }
   }
 @media (max-width: 520px) {
-  .budget-summary-grid { grid-template-columns: 1fr; }
+  .budget-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .budget-metric { padding: 10px; }
+  .budget-metric-label { gap: 6px; font-size: 12px; line-height: 1.25; white-space: normal; }
+  .budget-metric-label i { width: 28px; height: 28px; }
+  .budget-metric-badge { font-size: 12px; }
+  .budget-metric > strong { font-size: 18px; }
+  .budget-metric > small { white-space: normal; }
   .topbar { padding-right: 11px; padding-left: 11px; }
   .page-heading { align-items: flex-start; gap: 10px; }
   .page-heading .button { min-height: 34px; padding: 0 9px; font-size: 13px; white-space: nowrap; }

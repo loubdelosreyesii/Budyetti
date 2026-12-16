@@ -140,7 +140,7 @@ test("category budget includes stacked mobile cards and visible save state", () 
   assert.match(styles, /\.budget-metric\.unallocated/);
   assert.match(styles, /\.budget-metric\.spending/);
   assert.match(styles, /@media \(max-width: 520px\)/);
-  assert.match(styles, /\.budget-summary-grid \{ grid-template-columns: 1fr; \}/);
+  assert.match(styles, /\.budget-summary-grid \{ grid-template-columns: repeat\(2,minmax\(0,1fr\)\); gap: 8px; \}/);
   assert.match(component, /budget-metric-heading/);
   assert.match(component, /Total monthly earnings/);
   assert.match(component, /Planned in budget/);
