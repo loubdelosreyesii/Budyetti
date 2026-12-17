@@ -226,7 +226,7 @@
 :root.dark .coauthor-limit-error small { color: #c8a871; }
 :root.dark .password-state.valid { color: #00d492; }
 :root.dark .password-state.invalid { color: #fe847f; }
-:root.dark .terms-consent { color: #8fa1bd; }
+:root.dark .auth-card .form-stack > .terms-consent { color: #8fa1bd; }
 :root.dark .terms-consent input { accent-color: var(--accent--text); }
 :root.dark .terms-consent a { color: var(--accent-dark); text-decoration: underline; }
 :root.dark .privacy-note { color: #879ab4; }

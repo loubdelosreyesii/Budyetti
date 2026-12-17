@@ -82,7 +82,7 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
     try {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Supabase is not configured. Add the public URL and anon key to .env.local.");
+        setError("We can't sign you in or create accounts right now. Please try again later.");
         return;
       }
 
@@ -92,7 +92,7 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
           password,
         });
         if (authError) throw authError;
-        if (!data.session) throw new Error("Account created, but email confirmation is still enabled. Disable it in Supabase Auth settings.");
+        if (!data.session) throw new Error("Your account was created, but we couldn't sign you in yet. Check your email for a confirmation link, then sign in.");
         if (plan) savePendingPlan(plan);
       } else {
         const { data, error: authError } = await supabase.auth.signInWithPassword({
@@ -100,7 +100,7 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
           password,
         });
         if (authError) throw authError;
-        if (!data.session) throw new Error("Sign-in completed without an active session. Please try again.");
+        if (!data.session) throw new Error("We couldn't finish signing you in. Please try again.");
       }
 
       form.reset();
@@ -108,8 +108,8 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
     } catch (caught) {
       const errorMessage = caught instanceof Error ? caught.message : "Authentication failed. Try again.";
       setError(
-        mode === "sign-up" && errorMessage.toLowerCase().includes("signup")
-          ? `${errorMessage} Enable email sign-ups in your Supabase project's Authentication settings.`
+        mode === "sign-up" && /signups/i.test(errorMessage)
+          ? "We can't create new accounts right now. Please try again later."
           : errorMessage,
       );
       clearPasswordFields();
@@ -128,7 +128,7 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
     try {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Supabase is not configured.");
+        setError("We can't reset your password right now. Please try again later.");
         return;
       }
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -137,7 +137,7 @@ export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFo
       if (resetError) setError(resetError.message);
       else setMessage("If an account exists for this address, a password reset email is on its way.");
     } catch {
-      setError("We couldn't reach the authentication service. Check your connection and try again.");
+      setError("We couldn't connect. Check your connection and try again.");
     } finally {
       setBusy(false);
     }

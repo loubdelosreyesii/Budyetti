@@ -83,7 +83,7 @@ export function useBudgetData(previewMode: boolean) {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setLoading(false);
-      setError("Connect Supabase to load budget records.");
+      setError("We can't load budget records right now. Please try again later.");
       return;
     }
 

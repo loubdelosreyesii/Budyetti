@@ -13,6 +13,7 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
   const configuration = resolveSupabaseConfiguration();
   if (configuration.status === "unconfigured") return { status: "unconfigured" };
   if (configuration.status === "invalid") {
+    console.error("Supabase must be configured with a valid HTTPS URL and public key.");
     return { status: "error", reason: "configuration" };
   }
 

@@ -96,7 +96,7 @@ export function ExpenseFormDialog({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save expenses.");
+      setError("We can't save expenses right now. Please try again later.");
       return;
     }
     saveInFlight.current = true;
@@ -192,7 +192,7 @@ export function ExpenseList({
     if (!window.confirm(`Delete the ${money(Number(expense.amount), expense.currency)} expense from ${expense.spent_at}? This cannot be undone.`)) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to update expenses.");
+      setError("We can't update expenses right now. Please try again later.");
       return;
     }
     setDeletingId(expense.id);
@@ -269,7 +269,7 @@ export function LegacyImportDialog({
     if (importInFlight.current) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to move your saved spending.");
+      setError("We can't move your saved spending right now. Please try again later.");
       return;
     }
     importInFlight.current = true;

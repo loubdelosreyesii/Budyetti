@@ -20,7 +20,7 @@ export default function ResetPasswordPage() {
     try {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Supabase is not configured.");
+        setError("We can't update your password right now. Please try again later.");
         return;
       }
       const { error: updateError } = await supabase.auth.updateUser({ password });

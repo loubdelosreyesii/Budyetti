@@ -11,7 +11,8 @@ export function createSupabaseBrowserClient() {
   const configuration = resolveSupabaseConfiguration();
   if (configuration.status === "unconfigured") return null;
   if (configuration.status === "invalid") {
-    throw new Error("Supabase configuration is invalid. Use an HTTPS project URL and a public key.");
+    console.error("Supabase configuration is invalid. Use an HTTPS project URL and a public key.");
+    throw new Error("Budyetti isn't available right now. Please try again later.");
   }
 
   browserClient ??= createBrowserClient<Database>(

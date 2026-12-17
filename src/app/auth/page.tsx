@@ -29,7 +29,7 @@ async function AuthPageRoute() {
 
     return (
       <AuthStatus
-        message="Supabase must be configured with a valid HTTPS URL and public key."
+        message="Budyetti isn't available right now. Please try again later."
         retryHref="/auth"
       />
     );

@@ -42,8 +42,8 @@ export function Navbar() {
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
           <span className="hidden lg:inline-flex"><ThemeToggle className={iconStyle} /></span>
-          <Link href="/auth" className={`${linkStyle} hidden sm:inline-block`}>Sign In</Link>
-          <Link href="/signup" className={primaryButton}>Start Free</Link>
+          <Link href="/auth" className={`${linkStyle} whitespace-nowrap max-sm:px-2 max-[359px]:hidden`}>Sign In</Link>
+          <Link href="/signup" className={`${primaryButton} whitespace-nowrap max-sm:px-3.5`}>Start Free</Link>
           <button type="button" className={`${iconStyle} lg:hidden`} aria-expanded={open} aria-controls="landing-menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((value) => !value)}>
             {open ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
           </button>

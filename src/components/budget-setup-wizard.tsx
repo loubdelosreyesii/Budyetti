@@ -266,7 +266,7 @@ export function BudgetSetupWizard({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to add budget categories.");
+      setError("We can't add budget categories right now. Please try again later.");
       return;
     }
     setAddingCategory(true);
@@ -342,7 +342,7 @@ export function BudgetSetupWizard({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to create the budget.");
+      setError("We can't create the budget right now. Please try again later.");
       return;
     }
     setSaving(true);

@@ -490,7 +490,7 @@ export function BudgetModule({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save budget categories.");
+      setError("We can't save budget categories right now. Please try again later.");
       return;
     }
     setSaving(true);
@@ -665,7 +665,7 @@ export function BudgetModule({
     if (deletingCategories || !categories.length) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setCategoryDeleteError("Connect Supabase to delete budget categories.");
+      setCategoryDeleteError("We can't delete budget categories right now. Please try again later.");
       return;
     }
     setDeletingCategories(true);
@@ -794,7 +794,7 @@ export function BudgetModule({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save monthly budget plans.");
+      setError("We can't save monthly budget plans right now. Please try again later.");
       return;
     }
     planSaveInFlight.current = true;
@@ -875,7 +875,7 @@ export function BudgetModule({
     if (closingBudget || !selectedPlan || selectedPlan.closed_at) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setCloseBudgetError("Connect Supabase to close this budget.");
+      setCloseBudgetError("We can't close this budget right now. Please try again later.");
       return;
     }
     setClosingBudget(true);
@@ -1885,7 +1885,7 @@ export function CardPaymentsPanel({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to record card payments.");
+      setError("We can't record card payments right now. Please try again later.");
       return;
     }
     setSaving(true);
@@ -1920,7 +1920,7 @@ export function CardPaymentsPanel({
     if (!window.confirm(`Remove the ${money(Number(payment.amount), payment.currency)} payment to ${payment.card_name}?`)) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to update card payments.");
+      setError("We can't update card payments right now. Please try again later.");
       return;
     }
     const { error: deleteError } = await supabase.from("card_payments").delete().eq("id", payment.id);

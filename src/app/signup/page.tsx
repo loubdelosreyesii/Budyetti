@@ -22,7 +22,7 @@ async function SignupRoute({ searchParams }: Pick<PageProps<"/signup">, "searchP
   const authState = await getServerAuthState();
   if (authState.status === "authenticated" || authState.status === "session-present") redirect("/dashboard");
   if (authState.status === "error" && authState.reason !== "verification") {
-    return <AuthStatus message="Supabase must be configured with a valid HTTPS URL and public key." retryHref="/signup" />;
+    return <AuthStatus message="Budyetti isn't available right now. Please try again later." retryHref="/signup" />;
   }
   return <AuthForm initialMode="sign-up" plan={parseSignupPlan(await searchParams)} />;
 }

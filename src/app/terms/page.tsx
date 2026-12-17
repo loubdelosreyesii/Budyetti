@@ -9,17 +9,17 @@ export default function TermsPage() {
         <Link href="/auth" className="policy-back"><ArrowLeft size={15} /> Back to account creation</Link>
         <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
         <h1>Terms of Use</h1>
-        <p className="policy-updated">Basic terms for using Budyetti</p>
-        <h2>Purpose of the service</h2>
-        <p>Budyetti helps organize credit-card statements and related transactions. It is an informational budgeting tool, not financial, legal, tax, or credit advice. It does not make payments or contact your bank.</p>
-        <h2>Review extracted information</h2>
-        <p>PDF and image extraction may be incomplete or incorrect. Check every balance, date, interest amount, and transaction against the original statement before confirming it. You are responsible for payment decisions and due dates.</p>
-        <h2>Account security</h2>
-        <p>Use an email address you control, choose a password of at least eight characters, and keep your sign-in credentials private. Do not enter card security codes, PINs, or banking passwords.</p>
-        <h2>Your data and deletion</h2>
-        <p>You choose which extracted details to save. Card archiving allows recovery for 30 days before scheduled permanent deletion. Immediate permanent deletion removes the card and linked records and cannot be undone. See the <Link href="/privacy">Privacy Policy</Link> for data handling details.</p>
-        <h2>Availability</h2>
-        <p>Keep your original statements and use your card issuer’s official channels for authoritative balances and payment instructions. Budyetti may be unavailable or change as it is developed.</p>
+        <p className="policy-updated">What to know before you use Budyetti</p>
+        <h2>What Budyetti is for</h2>
+        <p>Budyetti helps you keep track of your budget, income, expenses, loans, groceries, and credit card statements. It is a budgeting tool. It does not give financial, legal, tax, or credit advice, and it does not make payments or contact your bank.</p>
+        <h2>Check your statement details</h2>
+        <p>When Budyetti reads a PDF or photo of a statement, it can miss things or get them wrong. Compare every balance, date, interest amount, and transaction with your original statement before you confirm. You are responsible for your payment decisions and for paying on time.</p>
+        <h2>Keeping your account safe</h2>
+        <p>Use your own email address, choose a password with at least 8 characters, and do not share your sign-in details. Never enter card security codes (CVV), PINs, or banking passwords in Budyetti.</p>
+        <h2>Your information and deleting cards</h2>
+        <p>You choose which statement details to save. If you move a card to Recently deleted, you have 30 days to bring it back before it is set to be permanently deleted. If you choose to delete a card permanently, the card and its linked records are removed right away, and this cannot be undone. Our <Link href="/privacy">Privacy Policy</Link> explains how we handle your information.</p>
+        <h2>Changes and downtime</h2>
+        <p>Budyetti is still being improved, so it may change or be unavailable at times. Keep your original statements, and always check your bank or card company’s official channels for your correct balance and how to pay.</p>
       </article>
     </main>
   );

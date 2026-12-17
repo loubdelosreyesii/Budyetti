@@ -13,7 +13,7 @@ export function AuthStatus({ message, retryHref, actionLabel = "Try again" }: Au
       <section className="auth-card">
         <div className="brand auth-brand"><BrandMark size={35} /><span>Budyetti</span></div>
         <div className="auth-intro">
-          <h1>Authentication unavailable</h1>
+          <h1>We can&apos;t sign you in right now</h1>
           <p role="alert" className="feedback error">{message}</p>
         </div>
         <Link className="button primary full-width" href={retryHref}>{actionLabel}</Link>

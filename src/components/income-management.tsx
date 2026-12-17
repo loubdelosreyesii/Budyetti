@@ -183,7 +183,7 @@ export function IncomeManagement({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save income sources.");
+      setError("We can't save income sources right now. Please try again later.");
       return;
     }
     setSaving(true);
@@ -221,7 +221,7 @@ export function IncomeManagement({
     if (!window.confirm(`Remove "${source.name}" from your income sources?`)) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to update income sources.");
+      setError("We can't update income sources right now. Please try again later.");
       return;
     }
     setError("");

@@ -244,7 +244,7 @@ export function LoanManagement({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save loans.");
+      setError("We can't save loans right now. Please try again later.");
       return;
     }
     setSaving(true);
@@ -388,7 +388,7 @@ export function LoanManagement({
   async function changeInstallment(installment: LoanInstallment, paid: boolean, incomeSourceId: string | null = null) {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to update loan payments.");
+      setError("We can't update loan payments right now. Please try again later.");
       return;
     }
     setProcessingId(installment.id);
@@ -419,7 +419,7 @@ export function LoanManagement({
     if (!window.confirm(`Delete "${loan.name}" and its entire payment schedule?`)) return;
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to remove loans.");
+      setError("We can't remove loans right now. Please try again later.");
       return;
     }
     setProcessingId(loan.id);

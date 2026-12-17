@@ -85,7 +85,7 @@ export function GroceryShareControl({
   ) {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to share this cart.");
+      setError("We can't share this cart right now. Please try again later.");
       return;
     }
     setBusy(true);

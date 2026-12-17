@@ -21,7 +21,7 @@ export async function DashboardRoute({
     return (
       <AuthStatus
         message={authState.reason === "configuration"
-          ? "Supabase must be configured with a valid HTTPS URL and public key."
+          ? "Budyetti isn't available right now. Please try again later."
           : "We couldn't verify your current session. Try again, or sign in if the problem continues."}
         retryHref={retryHref}
         actionLabel="Try again"

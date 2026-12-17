@@ -252,7 +252,7 @@ export function GroceryModule({
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to load your grocery carts.");
+      setError("We can't load your grocery carts right now. Please try again later.");
       setLoading(false);
       return false;
     }
@@ -479,7 +479,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to create a grocery cart.");
+        setError("We can't create a grocery cart right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -555,7 +555,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to reopen this grocery cart.");
+        setError("We can't reopen this grocery cart right now. Please try again later.");
         setSaving(false);
         return false;
       }
@@ -637,7 +637,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to edit grocery cart details.");
+        setError("We can't edit grocery cart details right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -733,7 +733,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to save grocery items.");
+        setError("We can't save grocery items right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -768,7 +768,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to remove grocery items.");
+        setError("We can't remove grocery items right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -806,7 +806,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to remove grocery items.");
+        setError("We can't remove grocery items right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -843,7 +843,7 @@ export function GroceryModule({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to update grocery items.");
+      setError("We can't update grocery items right now. Please try again later.");
       return;
     }
     const { error: updateError } = await supabase
@@ -888,7 +888,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to complete this cart.");
+        setError("We can't complete this cart right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -984,7 +984,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to reuse grocery items.");
+        setError("We can't reuse grocery items right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -1132,7 +1132,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setImportError("Connect Supabase to import grocery items.");
+        setImportError("We can't import grocery items right now. Please try again later.");
         setSaving(false);
         return;
       }
@@ -1207,7 +1207,7 @@ export function GroceryModule({
     } else {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Connect Supabase to delete grocery carts.");
+        setError("We can't delete grocery carts right now. Please try again later.");
         setSaving(false);
         return;
       }

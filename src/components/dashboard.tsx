@@ -269,7 +269,7 @@ export function Dashboard({
   async function updateGroceryBudget(amount: number) {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      throw new Error("Connect Supabase to update the grocery budget.");
+      throw new Error("We can't update the grocery budget right now. Please try again later.");
     }
     const groceryCategory = budget.categories.find((category) => category.system_key === "groceries");
     if (!groceryCategory) {
@@ -438,7 +438,7 @@ export function Dashboard({
     event.preventDefault();
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save card details.");
+      setError("We can't save card details right now. Please try again later.");
       return;
     }
     setSavingCard(true);
@@ -525,7 +525,7 @@ export function Dashboard({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save settings.");
+      setError("We can't save settings right now. Please try again later.");
       return;
     }
     setSettingsSaving(true);
@@ -657,7 +657,7 @@ export function Dashboard({
     }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      setError("Connect Supabase to save a reviewed statement.");
+      setError("We can't save a reviewed statement right now. Please try again later.");
       return;
     }
     setSavingStatement(true);
@@ -702,7 +702,7 @@ export function Dashboard({
     try {
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        setError("Sign out is unavailable because Supabase is not configured.");
+        setError("We can't sign you out right now. Please try again later.");
         return false;
       }
       const { error: signOutError } = await supabase.auth.signOut();
@@ -797,7 +797,7 @@ export function Dashboard({
           </div>
         </header>
 
-        {previewMode && <div className="preview-banner"><Sparkles size={16} /> Preview mode — connect Supabase to securely save cards and statements. <a href="/auth">Set up sign in <ChevronRight size={13} /></a></div>}
+        {previewMode && <div className="preview-banner"><Sparkles size={16} /> Preview mode — sign in to save your cards and statements. <a href="/auth">Go to sign in <ChevronRight size={13} /></a></div>}
         {error && !showImport && <div className="global-error" role="alert"><span>{error}</span><button aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button></div>}
         {notice && <div className="toast" role="status"><Check size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14} /></button></div>}
 
@@ -978,7 +978,7 @@ export function Dashboard({
               {nearLimitPercentageError && <small id="near-limit-percentage-error" className="budget-inline-error" role="alert">{nearLimitPercentageError}</small>}
             </label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
           </section>
-          <section className="panel settings-panel"><div className="section-title"><ShieldCheck size={18} /><h2>Privacy & data</h2></div><ul className="privacy-list"><li><Check size={16} /> Statement files are read locally and never sent to the server.</li><li><Check size={16} /> Only statement and transaction details you review and confirm are saved.</li><li><Check size={16} /> Full credit-card numbers and CVV are never requested.</li><li><Check size={16} /> Your records are protected by database row-level security.</li></ul></section>
+          <section className="panel settings-panel"><div className="section-title"><ShieldCheck size={18} /><h2>Privacy & data</h2></div><ul className="privacy-list"><li><Check size={16} /> Statement files are read on your own device and never sent to us.</li><li><Check size={16} /> Only statement and transaction details you review and confirm are saved.</li><li><Check size={16} /> Full credit-card numbers and CVV are never requested.</li><li><Check size={16} /> Budyetti is designed so that other users cannot see your records, except grocery lists you share.</li></ul></section>
         </div>}
 
         {tab === "groceries" && <GroceryModule

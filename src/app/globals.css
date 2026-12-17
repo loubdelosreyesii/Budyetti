@@ -426,8 +426,8 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .password-state { display: flex; align-items: center; gap: 5px; margin: -7px 0 0; font-size: 13px; }
 .password-state.valid { color: #0f664a; }
 .password-state.invalid { color: #bb4141; }
-.terms-consent { display: flex; align-items: flex-start; gap: 7px; color: #4d5e77; font-size: 13px; line-height: 1.5; cursor: pointer; }
-.terms-consent input { width: 14px; height: 14px; flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--accent); }
+.auth-card .form-stack > .terms-consent { display: flex; align-items: flex-start; gap: 8px; color: #4d5e77; font-size: 13px; font-weight: 500; line-height: 1.5; cursor: pointer; }
+.terms-consent input { width: 14px; height: 14px; flex: 0 0 auto; margin: 3px 0 0; accent-color: var(--accent); }
 .terms-consent a { color: var(--accent-dark); font-weight: 700; text-decoration: underline; }
 .privacy-note { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 17px 0 0; color: #4e5f77; font-size: 13px; }
 .privacy-note svg { color: var(--accent-dark); }
