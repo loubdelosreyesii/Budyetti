@@ -1,3 +1,4 @@
+import "@/app/app-styles";
 import { Suspense } from "react";
 import { CoauthorLogin } from "@/components/coauthor-login";
 

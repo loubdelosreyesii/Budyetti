@@ -5,7 +5,7 @@ import test from "node:test";
 const component = readFileSync("src/components/budget-module.tsx", "utf8");
 const expenseLog = readFileSync("src/components/expense-log.tsx", "utf8");
 const expenseMigration = readFileSync("supabase/migrations/202612170001_budget_expenses.sql", "utf8");
-const styles = readFileSync("src/app/globals.css", "utf8");
+const styles = ["globals.css", "app.css"].map((file) => readFileSync(`src/app/${file}`, "utf8")).join("\n");
 const migration = readFileSync("supabase/migrations/202612080001_budget_subcategories.sql", "utf8");
 const compatibilityMigration = readFileSync("supabase/migrations/202612080002_budget_subcategory_save_compat.sql", "utf8");
 const deleteCompatibilityMigration = readFileSync("supabase/migrations/202612080003_budget_category_delete_compat.sql", "utf8");

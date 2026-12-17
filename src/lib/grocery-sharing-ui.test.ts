@@ -7,7 +7,7 @@ const login = readFileSync("src/components/coauthor-login.tsx", "utf8");
 const shared = readFileSync("src/components/shared-grocery-workspace.tsx", "utf8");
 const drawer = readFileSync("src/components/grocery-share-drawer.tsx", "utf8");
 const grocery = readFileSync("src/components/grocery-module.tsx", "utf8");
-const styles = readFileSync("src/app/globals.css", "utf8");
+const styles = ["globals.css", "app.css"].map((file) => readFileSync(`src/app/${file}`, "utf8")).join("\n");
 const migration = readFileSync("supabase/migrations/202612120004_grocery_sharing.sql", "utf8");
 const proxy = readFileSync("src/proxy.ts", "utf8");
 

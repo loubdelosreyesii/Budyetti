@@ -1,3 +1,4 @@
+import "@/app/app-styles";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";

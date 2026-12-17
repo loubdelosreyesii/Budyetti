@@ -1,5 +1,6 @@
 "use client";
 
+import "@/app/app-styles";
 import { useState } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";

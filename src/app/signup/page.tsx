@@ -1,3 +1,4 @@
+import "@/app/app-styles";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
