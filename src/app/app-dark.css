@@ -280,8 +280,6 @@
 :root.dark .grocery-radio-card small { color: #7f91ab; }
 :root.dark .grocery-form-actions { border-top: 1px solid #1e283d; }
 :root.dark .grocery-manage-total { color: #00d492; }
-:root.dark .grocery-filter-strip button { border: 1px solid #212c40; background: #0e172b; color: #90a3bd; }
-:root.dark .grocery-filter-strip button.active { border-color: #024831; background: #0b1428; color: #00d492; }
 :root.dark .grocery-bulk-toolbar { color: #90a3bd; }
 :root.dark .grocery-master-select input { accent-color: var(--accent--text); }
 :root.dark .grocery-table { color: #99acc6; }

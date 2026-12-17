@@ -1353,7 +1353,7 @@ export function BudgetModule({
                             : loanSynced
                               ? <span className="budget-synced-loan-value">{money(amount, actuals.currency)}</span>
                             : <><label className="sr-only" htmlFor={`allocation-${category.id}`}>{category.name} allocated</label>
-                              <input id={`allocation-${category.id}`} aria-describedby={hasInvalidSubcategoryAllocations ? "subcategory-allocation-error" : cardAllocationsExceedParent(creditCardAllocation, cardAllocationDraft) && category.system_key === "credit_cards" ? "card-allocation-error" : undefined} type="number" min="0" step="0.01" inputMode="decimal" value={allocationDraft[category.id] ?? ""} disabled={planLocked} placeholder="0.00" onChange={(event) => {
+                              <AllocationInput currency={actuals.currency} id={`allocation-${category.id}`} aria-describedby={hasInvalidSubcategoryAllocations ? "subcategory-allocation-error" : cardAllocationsExceedParent(creditCardAllocation, cardAllocationDraft) && category.system_key === "credit_cards" ? "card-allocation-error" : undefined} value={allocationDraft[category.id] ?? ""} disabled={planLocked} placeholder="0.00" onChange={(event) => {
                                 const value = event.target.value;
                                 if (isValidAllocationInput(value)) {
                                   setAllocationDraftState({ month: selectedMonth, values: { ...allocationDraft, [category.id]: value } });

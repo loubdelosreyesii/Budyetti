@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { groceryPurchasePreview } from "@/lib/budget";
 import type { Database } from "@/lib/database.types";
-import { groceryItemCategory, selectCurrentGroceryCart, type GroceryItemCategory } from "@/lib/grocery-cart";
+import { groceryItemCategory, selectCurrentGroceryCart } from "@/lib/grocery-cart";
 import {
   normalizeGroceryRows,
   parseGroceryCsv,
@@ -222,7 +222,6 @@ export function GroceryModule({
   const [compareView, setCompareView] = useState<"cart" | "monthly">("cart");
   const [compareItemName, setCompareItemName] = useState("");
   const [itemSearch, setItemSearch] = useState("");
-  const [itemFilter, setItemFilter] = useState<"All" | "In Cart" | "Pending" | GroceryItemCategory>("All");
   const [shareCoauthors, setShareCoauthors] = useState<GroceryCoauthor[]>([]);
   const importFileInput = useRef<HTMLInputElement>(null);
   const masterItemCheckbox = useRef<HTMLInputElement>(null);
@@ -374,11 +373,7 @@ export function GroceryModule({
   );
   const selectableCompareItems = [...new Set(compareItems.map((item) => item.name))].sort();
   const filteredActiveItems = activeItems.filter((item) =>
-    item.name.toLowerCase().includes(itemSearch.toLowerCase()) &&
-    (itemFilter === "All" ||
-      itemFilter === "In Cart" && item.in_cart ||
-      itemFilter === "Pending" && !item.in_cart ||
-      groceryItemCategory(item.name) === itemFilter),
+    item.name.toLowerCase().includes(itemSearch.toLowerCase()),
   );
   const selectedActiveItemIds = activeItems
     .filter((item) => selectedItemIds.includes(item.id))
@@ -1365,11 +1360,6 @@ export function GroceryModule({
           </div>
         </div>
         <div className="grocery-toolbar"><label className="search-field"><Search size={16} /><input value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label><div><button className="button secondary small" onClick={() => openReuse()}><Copy size={14} /> Reuse previous items</button><button className="button secondary small" onClick={() => { setShowImportDialog(true); setError(""); setImportError(""); }}><Upload size={14} /> Import items</button><button className="button primary small" onClick={beginAddItem}><Plus size={14} /> Add item</button><GroceryShareControl cartId={activeCart.id} cartName={activeCart.name} disabled={previewMode || activeCart.status !== "in_progress"} onCoauthorsChange={setShareCoauthors} /></div></div>
-        <div className="grocery-filter-strip" aria-label="Filter grocery items">
-          {(["All", "Produce", "Pantry & Dry Goods", "Dairy & Eggs", "Meat & Poultry", "In Cart", "Pending"] as const).map((filter) =>
-            <button type="button" key={filter} className={itemFilter === filter ? "active" : ""} onClick={() => setItemFilter(filter)}>{filter}</button>,
-          )}
-        </div>
         {showCartEditor && <form className="panel grocery-create-panel" onSubmit={(event) => void saveCartDetails(event)}>
           <div className="panel-heading"><div><div className="section-title"><PencilLine size={17} /><h2>Edit cart details</h2></div><p>Update the name, schedule, date range, and currency.</p></div></div>
           <label className="form-field">Cart name<input required maxLength={100} value={cartDraft.name} onChange={(event) => setCartDraft({ ...cartDraft, name: event.target.value })} /></label>

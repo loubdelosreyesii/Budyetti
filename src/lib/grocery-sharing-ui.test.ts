@@ -41,14 +41,14 @@ test("owner grocery controls expose share settings and live presence", () => {
   assert.match(migration, /revoke all on public\.grocery_share_sessions/);
   assert.match(migration, /revoke all on public\.grocery_coauthor_sessions/);
   assert.match(migration, /alter publication supabase_realtime add table public\.grocery_items/);
-  assert.match(grocery, /grocery-filter-strip/);
+  assert.doesNotMatch(grocery, /grocery-filter-strip/);
   assert.match(grocery, /grocery-mobile-cart-total/);
-  assert.match(shared, /grocery-filter-strip/);
+  assert.doesNotMatch(shared, /grocery-filter-strip/);
   assert.match(shared, /shared-summary-bar/);
   assert.match(styles, /min-width: 701px/);
   assert.match(styles, /max-width: 1024px/);
   assert.match(styles, /grocery-table td \{ min-height: 40px/);
-  assert.match(styles, /\.grocery-filter-strip button/);
+  assert.doesNotMatch(styles, /\.grocery-filter-strip/);
   assert.match(styles, /\.grocery-table td\[data-label="Category"\] \{ display: none; \}/);
   assert.match(styles, /\.shared-summary-bar \{ position: sticky; bottom: 0/);
   assert.match(grocery, /role="switch"/);

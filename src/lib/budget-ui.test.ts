@@ -58,6 +58,7 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /additionalChildActualAllocations: \[\.\.\.syncedCardActuals, direct\]/);
   assert.match(component, /Edit subcategory amounts to update the \{category\.name\} totals\./);
   assert.match(component, /<AllocationInput currency=\{actuals\.currency\} aria-label=\{`Edit \$\{subcategory\.name\} allocation`\}/);
+  assert.match(component, /<AllocationInput currency=\{actuals\.currency\} id=\{`allocation-\$\{category\.id\}`\}/);
   assert.match(component, /className="budget-amount-display" aria-hidden="true">\{money\(Number\(value\), currency\)\}/);
   assert.match(component, /setSubcategoryDraftState\(\{\s*month: selectedMonth,\s*values: subcategoryDrafts\.map/);
   assert.match(component, /role="alert"/);

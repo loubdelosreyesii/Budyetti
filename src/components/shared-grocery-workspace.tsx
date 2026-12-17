@@ -19,7 +19,7 @@ import {
   countdown,
   type SharedGroceryState,
 } from "@/lib/grocery-sharing";
-import { groceryItemCategory, type GroceryItemCategory } from "@/lib/grocery-cart";
+import { groceryItemCategory } from "@/lib/grocery-cart";
 import { BrandMark } from "@/components/brand-mark";
 
 type Draft = { id: string; name: string; quantity: string; unit: string; unit_price: string };
@@ -49,7 +49,6 @@ function periodLabel(start: string, end: string, frequency: string) {
 export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
   const [state, setState] = useState<SharedGroceryState | null>(null);
   const [search, setSearch] = useState("");
-  const [itemFilter, setItemFilter] = useState<"All" | "In Cart" | "Pending" | GroceryItemCategory>("All");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [showEditor, setShowEditor] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,13 +91,9 @@ export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
   const expired = Boolean(state && new Date(state.expires_at).getTime() <= now);
   const visibleItems = useMemo(() => (state?.items ?? [])
     .filter((item) =>
-      item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
-      (itemFilter === "All" ||
-        itemFilter === "In Cart" && item.in_cart ||
-        itemFilter === "Pending" && !item.in_cart ||
-        groceryItemCategory(item.name) === itemFilter),
+      item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
     ),
-  [itemFilter, search, state?.items]);
+  [search, state?.items]);
   const totals = useMemo(() => {
     const items = state?.items ?? [];
     return {
@@ -191,11 +186,6 @@ export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
       <div className="grocery-toolbar">
         <label className="search-field"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search items" aria-label="Search items" /></label>
         <button className="button secondary" disabled={busy || expired} onClick={() => void mutate("presence", {}, "Cart refreshed.")}><RefreshCw size={15} /> Refresh cart</button>
-      </div>
-      <div className="grocery-filter-strip" aria-label="Filter shared grocery items">
-        {(["All", "Produce", "Pantry & Dry Goods", "Dairy & Eggs", "Meat & Poultry", "In Cart", "Pending"] as const).map((filter) =>
-          <button type="button" key={filter} className={itemFilter === filter ? "active" : ""} onClick={() => setItemFilter(filter)}>{filter}</button>,
-        )}
       </div>
 
       <section className="panel grocery-items-panel shared-grocery-items">

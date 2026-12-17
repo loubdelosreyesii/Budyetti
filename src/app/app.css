@@ -464,10 +464,6 @@
 .grocery-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
 .grocery-toolbar .search-field { width: min(100%,360px); }
 .grocery-toolbar > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.grocery-filter-strip { display: flex; gap: 5px; margin: -3px 0 9px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.grocery-filter-strip::-webkit-scrollbar { display: none; }
-.grocery-filter-strip button { min-height: 27px; flex: 0 0 auto; padding: 0 9px; border: 1px solid #d6dbe3; border-radius: 20px; background: #fcfdfe; color: #4d5e76; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.grocery-filter-strip button.active { border-color: #a9cfbf; background: #f1f4f6; color: #0f664a; }
 .grocery-items-panel { overflow: hidden; }
 .grocery-bulk-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; color: #4d5e76; font-size: 13px; }
 .grocery-selection-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -772,6 +768,20 @@
   .grocery-summary-footer strong { font-size: 13px; }
   .grocery-manage-page .grocery-summary-footer,.shared-summary-bar { width: min(100%,430px); margin-left: auto; border: 1px solid #dae0e7; border-radius: 8px; }
   .shared-grocery-workspace { max-width: 100%; padding-right: 14px; padding-left: 14px; }
+}
+@media (min-width: 521px) and (max-width: 1024px) {
+  .grocery-manage-page .grocery-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+  .grocery-manage-page .grocery-toolbar .search-field { width: 100%; }
+}
+@media (min-width: 521px) and (max-width: 700px) {
+  .grocery-manage-page .grocery-toolbar > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .grocery-manage-page .grocery-toolbar .button { min-height: 36px; }
+  .grocery-selection-summary { width: 100%; justify-content: space-between; }
+  .grocery-bulk-toolbar > .grocery-bulk-actions { width: 100%; }
+  .grocery-bulk-toolbar .button { flex: 1 1 auto; }
+}
+@media (min-width: 701px) and (max-width: 1024px) {
+  .grocery-manage-page .grocery-toolbar .button { flex: 1 1 auto; min-height: 34px; gap: 5px; padding: 0 6px; }
 }
 @media (max-width: 520px) {
   .page-content { padding-right: 11px; padding-left: 11px; }
@@ -1651,6 +1661,7 @@
     .budget-category-row-card > td:nth-child(7).budget-calculated-money { font-weight: 700; }
     .budget-category-table tbody > tr.budget-category-row-card > td :is(.budget-calculated-value,.budget-synced-loan-value) { color: #303f56 !important; font-size: inherit; font-weight: 700; }
     .budget-category-table .budget-category-row-card .budget-money-cell input { height: 28px; padding: 0 6px; font-size: 14px; font-variant-numeric: tabular-nums; text-align: left; }
+    .budget-category-row-card .budget-amount-display { justify-content: flex-start; padding: 0 7px; font-size: 14px; }
     :is(.budget-category-row-card,.budget-subcategory-row) .budget-actual-value { flex-wrap: wrap; justify-content: flex-start; }
     .budget-category-row-card .budget-synced-actual-value { display: block; justify-items: start; }
     .budget-category-row-card .budget-synced-actual-value small { display: none; }
@@ -1856,8 +1867,6 @@
   .grocery-toolbar .search-field { width: 100%; }
   .grocery-toolbar > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
   .grocery-toolbar .button { min-height: 31px; padding: 0 6px; font-size: 12px; }
-  .grocery-filter-strip { margin-bottom: 6px; }
-  .grocery-filter-strip button { min-height: 25px; padding: 0 8px; font-size: 12px; }
   .grocery-bulk-toolbar { align-items: stretch; flex-direction: column; }
   .grocery-selection-summary { justify-content: space-between; }
   .grocery-bulk-toolbar > .grocery-bulk-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
