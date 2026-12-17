@@ -30,6 +30,7 @@ export type BudgetAllocation = Database["public"]["Tables"]["budget_allocations"
 export type BudgetIncomeSnapshot = Database["public"]["Tables"]["budget_income_snapshots"]["Row"];
 export type BudgetCardAllocation = Database["public"]["Tables"]["budget_card_allocations"]["Row"];
 export type BudgetSubcategoryAllocation = Database["public"]["Tables"]["budget_subcategory_allocations"]["Row"];
+export type BudgetExpense = Database["public"]["Tables"]["budget_expenses"]["Row"];
 export type CardPayment = Database["public"]["Tables"]["card_payments"]["Row"];
 export type GroceryCart = Database["public"]["Tables"]["grocery_carts"]["Row"];
 export type BudgetStatus = "Not budgeted" | "On track" | "Near limit" | "Limit reached" | "Over limit";
@@ -709,19 +710,40 @@ export function budgetDraftHasChanges({
   );
 }
 
-export function actualSpendingDraftHasChanges(
-  draft: Record<string, string>,
-  saved: Record<string, string>,
-) {
-  const ids = new Set([...Object.keys(draft), ...Object.keys(saved)]);
-  return [...ids].some((id) => {
-    const draftValue = draft[id] ?? "";
-    const savedValue = saved[id] ?? "";
-    const draftInvalid = Boolean(validateActualAllocationInput(draftValue));
-    const savedInvalid = Boolean(validateActualAllocationInput(savedValue));
-    if (draftInvalid || savedInvalid) return draftValue !== savedValue;
-    return nonNegativeMoney(draftValue) !== nonNegativeMoney(savedValue);
-  });
+/**
+ * One month's logged expenses in the plan currency. `direct` holds amounts with no current
+ * subcategory, and `uncategorized` holds amounts whose category no longer exists.
+ */
+export function expenseTotals({
+  expenses,
+  month,
+  currency,
+  categoryIds,
+  subcategoryIds,
+}: {
+  expenses: BudgetExpense[];
+  month: string;
+  currency: string;
+  categoryIds: Iterable<string>;
+  subcategoryIds: Iterable<string>;
+}) {
+  const categories = new Set(categoryIds);
+  const subcategories = new Set(subcategoryIds);
+  const direct: Record<string, number> = {};
+  const bySubcategory: Record<string, number> = {};
+  let uncategorized = 0;
+  for (const expense of expenses) {
+    if (expense.currency !== currency || expense.spent_at.slice(0, 7) !== month) continue;
+    const amount = Number(expense.amount);
+    if (!expense.category_id || !categories.has(expense.category_id)) {
+      uncategorized = roundMoney(uncategorized + amount);
+    } else if (expense.subcategory_id && subcategories.has(expense.subcategory_id)) {
+      bySubcategory[expense.subcategory_id] = roundMoney((bySubcategory[expense.subcategory_id] ?? 0) + amount);
+    } else {
+      direct[expense.category_id] = roundMoney((direct[expense.category_id] ?? 0) + amount);
+    }
+  }
+  return { direct, bySubcategory, uncategorized };
 }
 
 export function calculateBudgetActuals({
@@ -736,6 +758,7 @@ export function calculateBudgetActuals({
   cardPayments,
   loans = [],
   loanInstallments = [],
+  expenses = [],
   nearLimitPercentage = defaultNearLimitPercentage,
 }: {
   month: string;
@@ -749,6 +772,7 @@ export function calculateBudgetActuals({
   cardPayments: CardPayment[];
   loans?: Loan[];
   loanInstallments?: LoanInstallment[];
+  expenses?: BudgetExpense[];
   nearLimitPercentage?: number;
 }) {
   const plan = plans.find((row) => row.plan_month.slice(0, 7) === month);
@@ -784,7 +808,20 @@ export function calculateBudgetActuals({
       (installment.paid_date ?? installment.due_date).slice(0, 7) === month,
     )
     .reduce((total, installment) => total + Number(installment.payment_amount), 0));
-  const spent = roundMoney(grocerySpend + cardSpend + loanSpend);
+  const expensesInMonth = expenses.filter((expense) => expense.spent_at.slice(0, 7) === month);
+  const expenseSpendByCategory = new Map<string, number>();
+  let expenseSpend = 0;
+  for (const expense of expensesInMonth) {
+    if (expense.currency !== planCurrency) continue;
+    expenseSpend = roundMoney(expenseSpend + Number(expense.amount));
+    if (expense.category_id) {
+      expenseSpendByCategory.set(
+        expense.category_id,
+        roundMoney((expenseSpendByCategory.get(expense.category_id) ?? 0) + Number(expense.amount)),
+      );
+    }
+  }
+  const spent = roundMoney(grocerySpend + cardSpend + loanSpend + expenseSpend);
   const foreignSpending = new Map<string, number>();
   const foreignGrocerySpending = new Map<string, number>();
   const foreignCardSpending = new Map<string, number>();
@@ -802,9 +839,14 @@ export function calculateBudgetActuals({
       foreignSpending.set(payment.currency, roundMoney((foreignSpending.get(payment.currency) ?? 0) + Number(payment.amount)));
     }
   }
+  for (const expense of expensesInMonth) {
+    if (expense.currency !== planCurrency) {
+      foreignSpending.set(expense.currency, roundMoney((foreignSpending.get(expense.currency) ?? 0) + Number(expense.amount)));
+    }
+  }
 
   const categories = planAllocations.map((allocation) => {
-    const actual =
+    const automatic =
       allocation.category_key === "groceries"
         ? grocerySpend
         : allocation.category_key === "credit_cards"
@@ -815,6 +857,7 @@ export function calculateBudgetActuals({
               loans,
               loanInstallments,
             );
+    const actual = roundMoney(automatic + (expenseSpendByCategory.get(allocation.category_id) ?? 0));
     return {
       ...allocation,
       actual,
@@ -863,6 +906,7 @@ export function calculateBudgetActuals({
     grocerySpend,
     cardSpend,
     loanSpend,
+    expenseSpend,
     remaining: roundMoney(income - spent),
     unallocated: roundMoney(income - allocated),
     utilization: allocated > 0 ? spent / allocated * 100 : spent > 0 ? 100 : 0,

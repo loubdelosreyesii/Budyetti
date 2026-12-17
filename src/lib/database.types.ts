@@ -518,6 +518,45 @@ export type Database = {
           paid_income_source_id: string | null;
         }>
       >;
+      budget_expenses: Table<
+        {
+          id: string;
+          user_id: string;
+          category_id: string | null;
+          subcategory_id: string | null;
+          category_name: string;
+          amount: number;
+          currency: string;
+          spent_at: string;
+          payment_method: "cash" | "debit" | "e_wallet";
+          notes: string;
+          import_key: string | null;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          category_id: string;
+          subcategory_id?: string | null;
+          category_name: string;
+          amount: number;
+          currency: string;
+          spent_at: string;
+          payment_method?: "cash" | "debit" | "e_wallet";
+          notes?: string;
+          import_key?: string | null;
+        },
+        Partial<{
+          category_id: string;
+          subcategory_id: string | null;
+          category_name: string;
+          amount: number;
+          currency: string;
+          spent_at: string;
+          payment_method: "cash" | "debit" | "e_wallet";
+          notes: string;
+        }>
+      >;
       card_payments: Table<
         {
           id: string;

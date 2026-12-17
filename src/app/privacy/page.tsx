@@ -11,7 +11,7 @@ export default function PrivacyPage() {
         <h1>Privacy Policy</h1>
         <p className="policy-updated">Budyetti account and statement-data practices</p>
         <h2>Information Budyetti stores</h2>
-        <p>When you create an account, Supabase Auth processes your email address and password. Budyetti does not store your password. Your private profile, card details, currency preferences, and only the statement and transaction information you review and confirm may be saved to the configured Supabase project.</p>
+        <p>When you create an account, Supabase Auth processes your email address and password. Budyetti does not store your password. Your private profile, card details, currency preferences, the income, budget, expense, loan, and grocery records you enter, and only the statement and transaction information you review and confirm may be saved to the configured Supabase project.</p>
         <h2>Statement files</h2>
         <p>PDF and image statements are read and processed in your browser. The original file is not uploaded to Budyetti or retained after processing. Extracted values are shown for you to correct and confirm before structured data is saved.</p>
         <h2>Card data</h2>

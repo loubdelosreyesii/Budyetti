@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const component = readFileSync("src/components/budget-module.tsx", "utf8");
+const expenseLog = readFileSync("src/components/expense-log.tsx", "utf8");
+const expenseMigration = readFileSync("supabase/migrations/202612170001_budget_expenses.sql", "utf8");
 const styles = readFileSync("src/app/globals.css", "utf8");
 const migration = readFileSync("supabase/migrations/202612080001_budget_subcategories.sql", "utf8");
 const compatibilityMigration = readFileSync("supabase/migrations/202612080002_budget_subcategory_save_compat.sql", "utf8");
@@ -47,16 +49,13 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /Credit card actuals update automatically from payments dated within the selected budget period\./);
   assert.doesNotMatch(component, /Credit card budget monitoring/);
   assert.doesNotMatch(styles, /budget-card-monitor/);
-  assert.match(component, /budyetti:budget-actuals:/);
-  assert.doesNotMatch(component, /saveActualAllocation/);
-  assert.match(component, /updateCategoryActualSpent\(category\.id, event\.target\.value\)/);
-  assert.match(component, /canEditCategoryActual = !hasSubcategories/);
+  assert.doesNotMatch(component, /localStorage\.setItem/);
   assert.match(component, /From subcategories/);
   assert.match(component, /budget-calculated-value/);
   assert.match(component, /calculatedFromSubcategories && <span className="budget-subcategory-badge">/);
   assert.match(component, /calculatedFromSubcategories && !loanSynced\s+\? <span className="budget-calculated-value">/);
   assert.match(component, /additionalChildAllocations: category\.system_key === "credit_cards"\s+\? activeCards\.map/);
-  assert.match(component, /additionalChildActualAllocations: syncedCardActuals/);
+  assert.match(component, /additionalChildActualAllocations: \[\.\.\.syncedCardActuals, direct\]/);
   assert.match(component, /Edit subcategory amounts to update the \{category\.name\} totals\./);
   assert.match(component, /aria-label=\{`Edit \$\{subcategory\.name\} allocation`\}/);
   assert.match(component, /setSubcategoryDraftState\(\{\s*month: selectedMonth,\s*values: subcategoryDrafts\.map/);
@@ -78,8 +77,8 @@ test("budget mobile cutoff cards and actual controls stay visible without overfl
   assert.match(styles, /\.budget-cutoff-overview \{ display: flex; gap: 8px;[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory;/);
   assert.match(styles, /\.budget-cutoff-overview \.budget-cutoff-card \{ flex: 0 0 calc\(100% - 12px\); scroll-snap-align: center;/);
   assert.doesNotMatch(styles, /\.budget-cutoff-overview\.active-\w+ \.budget-cutoff-card:not\([^}]+\) \{ display: none;/);
-  assert.match(styles, /\.budget-actual-control > div \{ grid-template-columns: 1fr; justify-items: stretch;/);
-  assert.match(styles, /\.budget-use-allocation \{ width: 100%; max-width: 100%; min-width: 0; min-height: 44px !important; justify-self: stretch;/);
+  assert.match(styles, /\.budget-actual-value \{ flex-wrap: wrap; justify-content: flex-start;/);
+  assert.match(styles, /\.expense-row \.icon-button \{ width: 40px; height: 40px;/);
 });
 
 test("budget cutoff cards use a compact three-column layout below 640px", () => {
@@ -296,26 +295,26 @@ test("budget setup has responsive full-screen mobile behavior and focusable cont
 test("Category Budget uses Actual Spent and configured remaining-percent statuses", () => {
   assert.match(component, /<th scope="col" className="budget-money-cell">Used \/ Actual<\/th>/);
   assert.match(component, /data-label="Actual Spent"/);
-  assert.match(component, /Actual spent for/);
   assert.match(component, /nearLimitPercentage/);
   assert.match(component, /categoryActualAllocation\(\s*allocationRows\.map/);
   assert.doesNotMatch(component, /Actual Allocation/);
   assert.match(nearLimitMigration, /near_limit_percentage numeric\(5, 2\) not null default 20/);
   assert.match(nearLimitMigration, /between 0 and 100/);
-  assert.match(component, /className="budget-actual-control"/);
-  assert.match(component, /Use allocation/);
-  assert.match(component, /Set actual spent equal to allocation for \$\{category\.name\}/);
-  assert.match(component, /setActualFromAllocation\(category\.id, amount\)/);
-  assert.match(component, /Set actual spent equal to allocation for \$\{subcategory\.name\}/);
-  assert.match(component, /setActualFromAllocation\(subcategory\.id, Number\(subcategory\.allocation\) \|\| 0\)/);
-  assert.doesNotMatch(component, /Edit \$\{subcategory\.name\} actual spent/);
-  assert.match(component, /value=\{actualAllocationDraft\[subcategory\.id\] \?\? "0"\}/);
-  assert.match(component, /onChange=\{\(event\) => updateCategoryActualSpent\(subcategory\.id, event\.target\.value\)\}/);
-  assert.match(component, /Actual spent updated to allocation/);
-  assert.doesNotMatch(component, /Actual Spent.*!hasSubcategories && !autoTracked/);
-  assert.match(component, /hasInvalidActualSpending/);
-  assert.match(component, /actualSpendingDraftHasChanges/);
-  assert.match(styles, /budget-use-allocation/);
+  assert.match(component, /aria-label=\{`Add expense for \$\{category\.name\}`\}/);
+  assert.match(component, /aria-label=\{`Add expense for \$\{subcategory\.name\}`\}/);
+  assert.match(component, /openExpense\(category\.id, subcategory\.id\)/);
+  assert.doesNotMatch(component, /Use allocation|budget-use-allocation/);
+  assert.doesNotMatch(styles, /budget-use-allocation|budget-actual-control/);
+});
+
+test("expenses are saved to the account and card purchases are kept out", () => {
+  assert.match(expenseLog, /from\("budget_expenses"\)\.insert/);
+  assert.match(expenseLog, /Don&apos;t add credit card purchases here/);
+  assert.match(expenseLog, /onConflict: "user_id,import_key", ignoreDuplicates: true/);
+  assert.match(component, /category\.system_key !== "credit_cards" && !loanCategoryIds\.has\(category\.id\)/);
+  assert.match(expenseMigration, /alter table public\.budget_expenses enable row level security/);
+  assert.match(expenseMigration, /unique \(user_id, import_key\)/);
+  assert.match(dashboard, /spent: groceryCategoryBudget\?\.actual \?\? currentBudget\.grocerySpend/);
 });
 
 test("settings persists and immediately applies Near Limit percentage", () => {

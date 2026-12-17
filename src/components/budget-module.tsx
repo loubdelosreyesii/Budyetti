@@ -25,7 +25,6 @@ import {
   Maximize2,
   Trash2,
   Archive,
-  RefreshCw,
   ClipboardList,
   ReceiptText,
   Scale,
@@ -37,8 +36,8 @@ import {
   cardActualAllocation,
   categoryAmounts,
   categoryActualAllocation,
+  expenseTotals,
   budgetDraftHasChanges,
-  actualSpendingDraftHasChanges,
   budgetPeriodDefaults,
   budgetSummary,
   cardAllocationsExceedParent,
@@ -58,7 +57,6 @@ import {
   normalizePaydayCutoffs,
   cutoffIncomeTotals,
   cutoffAllocationTotals,
-  validateActualAllocationInput,
   type AllocationSplit,
   type AllocationSplitMode,
   type CutoffView,
@@ -72,6 +70,19 @@ import type { BudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
 import { cardCycleSummary, cardStatementBreakdown, paymentsForStatement, phpMoney } from "@/lib/cards";
 import { BudgetSetupWizard } from "@/components/budget-setup-wizard";
+import {
+  ExpenseFormDialog,
+  ExpenseList,
+  LegacyImportDialog,
+  type ExpenseFormTarget,
+} from "@/components/expense-log";
+import {
+  archiveLegacyActuals,
+  defaultExpenseDate,
+  localDate,
+  planLegacyImport,
+  readLegacyActuals,
+} from "@/lib/expenses";
 import { dashboardGreeting } from "@/lib/personalization";
 import {
   loanActualForCategoryMonth,
@@ -112,24 +123,6 @@ const iconOptions = [
   ["ticket", "Entertainment"],
   ["circle", "Other"],
 ];
-
-function parseSavedActualAllocations(ownerId: string, month: string) {
-  const stored = window.localStorage.getItem(`budyetti:budget-actuals:${ownerId}:${month}`);
-  const parsed: unknown = stored ? JSON.parse(stored) : {};
-  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] =>
-        typeof entry[1] === "string" && !validateActualAllocationInput(entry[1]),
-      ))
-    : {};
-}
-
-function readSavedActualAllocations(ownerId: string, month: string) {
-  try {
-    return parseSavedActualAllocations(ownerId, month);
-  } catch {
-    return {};
-  }
-}
 
 function IconForCategory({ name }: { name: string }) {
   const iconProps = { size: 15, "aria-hidden": true as const };
@@ -194,11 +187,7 @@ export function BudgetModule({
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [openSplitDetails, setOpenSplitDetails] = useState<Set<string>>(new Set());
-  const [budgetTab, setBudgetTab] = useState<"plan" | "analytics">(() => {
-    if (typeof window === "undefined") return "plan";
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    return tab === "analytics" ? "analytics" : "plan";
-  });
+  const [budgetTab, setBudgetTab] = useState<"plan" | "expenses" | "analytics">("plan");
   const [creatingSubcategoryFor, setCreatingSubcategoryFor] = useState<string | null>(null);
   const [newSubcategoryDraft, setNewSubcategoryDraft] = useState({ name: "", allocation: "" });
   const [editingSubcategoryId, setEditingSubcategoryId] = useState<string | null>(null);
@@ -209,10 +198,9 @@ export function BudgetModule({
   const [deletingCategories, setDeletingCategories] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addingSubcategory, setAddingSubcategory] = useState(false);
-  const [actualAllocationState, setActualAllocationState] = useState<{ month: string; values: Record<string, string> }>({ month: "", values: {} });
-  const [savedActualAllocationState, setSavedActualAllocationState] = useState<{ month: string; values: Record<string, string> }>({ month: "", values: {} });
-  const [actualFeedbackId, setActualFeedbackId] = useState("");
-  const [actualErrors, setActualErrors] = useState<Record<string, string>>({});
+  const [expenseTarget, setExpenseTarget] = useState<ExpenseFormTarget | null>(null);
+  const [showLegacyImport, setShowLegacyImport] = useState(false);
+  const [legacyVersion, setLegacyVersion] = useState(0);
   const [expandedChart, setExpandedChart] = useState<BudgetChartKind | null>(null);
   const [chartPeriod, setChartPeriod] = useState(selectedMonth);
   const [chartCategory, setChartCategory] = useState("all");
@@ -233,25 +221,19 @@ export function BudgetModule({
   const budgetOwnerId = data.categories[0]?.user_id ?? "preview";
 
   useEffect(() => {
+    // The server cannot see ?tab=, so it is applied after the first render to keep both in step.
+    const timer = window.setTimeout(() => {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "analytics" || tab === "expenses") setBudgetTab(tab);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 4000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const values = parseSavedActualAllocations(budgetOwnerId, selectedMonth);
-        setActualAllocationState({ month: selectedMonth, values });
-        setSavedActualAllocationState({ month: selectedMonth, values });
-      } catch {
-        setError("Saved actual spending values could not be loaded. Values entered before the refresh were not changed.");
-      }
-      setActualFeedbackId("");
-      setActualErrors({});
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [budgetOwnerId, selectedMonth]);
 
   const selectedPlan = data.plans.find((plan) => plan.plan_month.slice(0, 7) === selectedMonth);
   const isHistoricalMonth = selectedMonth < currentDate.slice(0, 7);
@@ -342,9 +324,13 @@ export function BudgetModule({
     () => calculateBudgetActuals({ month: selectedMonth, currency: defaultCurrency, ...data }),
     [data, defaultCurrency, selectedMonth],
   );
-  const actualAllocationDraft = actualAllocationState.month === selectedMonth
-    ? actualAllocationState.values
-    : {};
+  const selectedExpenseTotals = expenseTotals({
+    expenses: data.expenses,
+    month: selectedMonth,
+    currency: actuals.currency,
+    categoryIds: data.categories.map((category) => category.id),
+    subcategoryIds: subcategoryDrafts.map((subcategory) => subcategory.id),
+  });
   const effectiveAllocationDraft = Object.fromEntries(data.categories.map((category) => {
     const loanAllocation = loanAllocationForCategory(category.id, data.loans);
     if (loanAllocation > 0) return [category.id, String(loanAllocation)];
@@ -358,7 +344,7 @@ export function BudgetModule({
         allocation: allocationDraft[category.id] ?? "",
         actualAllocation: "0",
         subcategories: categorySubcategories,
-        subcategoryActualAllocations: actualAllocationDraft,
+        subcategoryActualAllocations: {},
         additionalChildAllocations,
       }).allocation),
     ];
@@ -474,16 +460,7 @@ export function BudgetModule({
     subcategories: subcategoryDrafts,
     savedSubcategories: savedSubcategoryDrafts,
   }) || hasUnsavedSplitChanges;
-  const hasUnsavedActualChanges = actualSpendingDraftHasChanges(
-    actualAllocationDraft,
-    savedActualAllocationState.month === selectedMonth ? savedActualAllocationState.values : {},
-  );
-  const hasUnsavedChanges = hasUnsavedPlanChanges || hasUnsavedActualChanges;
-  const hasInvalidActualSpending =
-    Object.values(actualErrors).some(Boolean) ||
-    Object.values(actualAllocationDraft).some((value) =>
-      Boolean(validateActualAllocationInput(value)),
-    );
+  const hasUnsavedChanges = hasUnsavedPlanChanges;
   const categoryIdsBySubcategory = Object.fromEntries(
     subcategoryDrafts.map((subcategory) => [subcategory.id, subcategory.categoryId]),
   );
@@ -577,28 +554,81 @@ export function BudgetModule({
     setEditingSubcategoryDraft({ name: row.name, allocation: row.allocation });
   }
 
-  function updateCategoryActualSpent(categoryId: string, value: string) {
-    const validationError = validateActualAllocationInput(value);
-    setActualErrors((current) => ({
-      ...current,
-      [categoryId]: validationError,
-    }));
-    if (value !== "" && !isValidAllocationInput(value)) {
-      return;
-    }
-    setActualAllocationState({
-      month: selectedMonth,
-      values: { ...actualAllocationDraft, [categoryId]: value },
-    });
-    setActualFeedbackId("");
+  const loanCategoryIds = new Set(data.categories
+    .filter((category) => loanAllocationForCategory(category.id, data.loans) > 0)
+    .map((category) => category.id));
+
+  /** Card and loan categories are counted from their own records, so they take no logged expenses. */
+  function acceptsExpenses(category: BudgetCategory) {
+    return category.system_key !== "credit_cards" && !loanCategoryIds.has(category.id);
   }
 
-  function setActualFromAllocation(categoryId: string, allocation: number) {
-    updateCategoryActualSpent(categoryId, String(roundMoney(allocation)));
-    setActualErrors((current) => ({ ...current, [categoryId]: "" }));
-    setActualFeedbackId(categoryId);
-    window.setTimeout(() => setActualFeedbackId(""), 3000);
+  const expenseCategories = data.categories.filter((category) =>
+    acceptsExpenses(category) || category.id === expenseTarget?.expense?.category_id,
+  );
+
+  function currencyForMonth(month: string) {
+    return data.plans.find((plan) => plan.plan_month.slice(0, 7) === month)?.currency ?? defaultCurrency;
   }
+
+  function openExpense(categoryId = "", subcategoryId = "") {
+    setExpenseTarget({ categoryId, subcategoryId, spentAt: defaultExpenseDate(selectedMonth, localDate()) });
+  }
+
+  function editExpense(expense: BudgetData["expenses"][number]) {
+    setExpenseTarget({
+      expense,
+      categoryId: data.categories.some((category) => category.id === expense.category_id) ? expense.category_id ?? "" : "",
+      subcategoryId: data.subcategories.some((subcategory) => subcategory.id === expense.subcategory_id) ? expense.subcategory_id ?? "" : "",
+      spentAt: expense.spent_at,
+    });
+  }
+
+  /** Spending on a category that does not belong to one of its subcategories or cards. */
+  function directActual(
+    category: BudgetCategory,
+    month: string,
+    monthActuals: { grocerySpend: number; cardSpend: number },
+    totals: ReturnType<typeof expenseTotals>,
+  ) {
+    const automatic = category.system_key === "groceries"
+      ? monthActuals.grocerySpend
+      : category.system_key === "credit_cards" && !activeCards.length
+        ? monthActuals.cardSpend
+        : 0;
+    return roundMoney(
+      automatic +
+      loanActualForCategoryMonth(category.id, month, data.loans, data.loanInstallments) +
+      (totals.direct[category.id] ?? 0),
+    );
+  }
+
+  const legacyImport = useMemo(() => {
+    // legacyVersion changes after an import, when the old browser values have been archived.
+    if (legacyVersion < 0 || previewMode || typeof window === "undefined" || budgetOwnerId === "preview") return null;
+    try {
+      const today = localDate();
+      const months = readLegacyActuals(window.localStorage, budgetOwnerId, today);
+      if (!months.length) return null;
+      return {
+        months,
+        ...planLegacyImport({
+          months,
+          categories: data.categories,
+          subcategories: data.subcategories,
+          loanCategoryIds: new Set(data.categories
+            .filter((category) => loanAllocationForCategory(category.id, data.loans) > 0)
+            .map((category) => category.id)),
+          groceryCartTotal: (month) => calculateBudgetActuals({ month, currency: defaultCurrency, ...data }).grocerySpend,
+          currencyForMonth: (month) =>
+            data.plans.find((plan) => plan.plan_month.slice(0, 7) === month)?.currency ?? defaultCurrency,
+          today,
+        }),
+      };
+    } catch {
+      return null;
+    }
+  }, [budgetOwnerId, data, defaultCurrency, legacyVersion, previewMode]);
 
   function applySubcategoryEdit(category: BudgetCategory, row: SubcategoryDraft) {
     const nameError = validateSubcategoryDraft({
@@ -762,10 +792,6 @@ export function BudgetModule({
       setError("Subcategory allocations cannot exceed their parent category budget.");
       return;
     }
-    if (hasInvalidActualSpending) {
-      setError("Enter valid non-negative Actual Spent values before saving.");
-      return;
-    }
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
       setError("Connect Supabase to save monthly budget plans.");
@@ -811,17 +837,6 @@ export function BudgetModule({
           setError(cutoffError.message);
           return;
         }
-        let actualStorageFailed = false;
-        try {
-          window.localStorage.setItem(
-            `budyetti:budget-actuals:${budgetOwnerId}:${selectedMonth}`,
-            JSON.stringify(actualAllocationDraft),
-          );
-          setSavedActualAllocationState({ month: selectedMonth, values: actualAllocationDraft });
-        } catch {
-          actualStorageFailed = true;
-          setError("The budget plan saved, but Actual Spent values could not be saved in browser storage. Your current values remain in this view.");
-        }
         await onRefresh();
         setAllocationDraftState({ month: "", values: {} });
         setCardAllocationDraftState({ month: "", values: {} });
@@ -832,7 +847,7 @@ export function BudgetModule({
         setPlanModeDraftState({ month: "", value: "carry_forward" });
         setSplitDraftState({ month: "", values: {} });
         setPaydayDraftState({ month: "", values: [] });
-        if (!actualStorageFailed) showMessage(`${monthName(selectedMonth)} budget plan saved.`);
+        showMessage(`${monthName(selectedMonth)} budget plan saved.`);
       }
     } catch {
       setError("The monthly budget plan could not be saved. Your changes are still here.");
@@ -853,12 +868,6 @@ export function BudgetModule({
     setPlanModeDraftState({ month: "", value: "carry_forward" });
     setSplitDraftState({ month: "", values: {} });
     setPaydayDraftState({ month: "", values: [] });
-    setActualAllocationState({
-      month: selectedMonth,
-      values: savedActualAllocationState.month === selectedMonth ? savedActualAllocationState.values : {},
-    });
-    setActualFeedbackId("");
-    setActualErrors({});
     setError("");
   }
 
@@ -936,38 +945,29 @@ export function BudgetModule({
         .map(({ source, monthlyAmount }) => ({ name: source.name, monthlyAmount }));
   const allocationRows = data.categories.map((category) => {
     const loanAllocation = loanAllocationForCategory(category.id, data.loans);
-    const loanActual = loanActualForCategoryMonth(
-      category.id,
-      selectedMonth,
-      data.loans,
-      data.loanInstallments,
-    );
     const categorySubcategories = subcategoryDrafts.filter((subcategory) => subcategory.categoryId === category.id);
     const syncedCardActuals = category.system_key === "credit_cards"
       ? activeCards.map((card) => cardActualAllocation(card.id, selectedMonth, actuals.currency, data.cardPayments))
       : [];
-    const fallbackActual = actualAllocationDraft[category.id] !== undefined
-      ? Number(actualAllocationDraft[category.id]) || 0
-      : category.system_key === "groceries"
-        ? actuals.grocerySpend
-        : category.system_key === "credit_cards"
-          ? actuals.cardSpend
-          : 0;
+    const direct = directActual(category, selectedMonth, actuals, selectedExpenseTotals);
     const amounts = categoryAmounts({
       allocation: loanAllocation > 0 ? loanAllocation : allocationDraft[category.id] ?? "",
-      actualAllocation: loanAllocation > 0 ? loanActual : fallbackActual,
+      actualAllocation: direct,
       subcategories: categorySubcategories,
-      subcategoryActualAllocations: actualAllocationDraft,
+      subcategoryActualAllocations: Object.fromEntries(
+        Object.entries(selectedExpenseTotals.bySubcategory).map(([id, total]) => [id, String(total)]),
+      ),
       additionalChildAllocations: category.system_key === "credit_cards"
         ? activeCards.map((card) => cardAllocationDraft[card.id] ?? "0")
         : [],
-      additionalChildActualAllocations: syncedCardActuals,
+      additionalChildActualAllocations: [...syncedCardActuals, direct],
       nearLimitPercentage,
     });
     return {
       category,
       amount: amounts.allocation,
       actual: amounts.actualAllocation,
+      direct,
       remaining: amounts.remaining,
       status: amounts.status,
       calculatedFromSubcategories: amounts.calculatedFromSubcategories,
@@ -976,7 +976,7 @@ export function BudgetModule({
     };
   });
   const actualSpendingTotal = categoryActualAllocation(
-    allocationRows.map((row) => row.actual),
+    allocationRows.map((row) => row.actual).concat(selectedExpenseTotals.uncategorized),
   );
   const displayRemaining = roundMoney(displayIncome - actualSpendingTotal);
   const allocationValues = allocationRows.filter((row) => row.amount > 0).map((row) => ({
@@ -1040,6 +1040,15 @@ export function BudgetModule({
           ? [{ name: "Unallocated funds carried forward", monthlyAmount: Number(modalPeriodPlan?.carry_forward_snapshot) }]
           : []),
       ];
+  const modalExpenseTotals = chartPeriod === selectedMonth
+    ? selectedExpenseTotals
+    : expenseTotals({
+        expenses: data.expenses,
+        month: chartPeriod,
+        currency: modalPeriodActuals.currency,
+        categoryIds: data.categories.map((category) => category.id),
+        subcategoryIds: data.subcategories.map((subcategory) => subcategory.id),
+      });
   const modalAllocationRows = chartPeriod === selectedMonth
     ? allocationRows.map(({ category, amount, actual }) => ({
         id: category.id,
@@ -1052,7 +1061,7 @@ export function BudgetModule({
         const savedAllocation = data.allocations.find(
           (row) => row.plan_id === modalPeriodPlan?.id && row.category_id === category.id,
         );
-        const modalActualValues = readSavedActualAllocations(budgetOwnerId, chartPeriod);
+        const modalDirect = directActual(category, chartPeriod, modalPeriodActuals, modalExpenseTotals);
         const categorySubcategories = data.subcategories
           .filter((subcategory) => subcategory.category_id === category.id)
           .map((subcategory) => ({
@@ -1071,21 +1080,22 @@ export function BudgetModule({
           : [];
         const amounts = categoryAmounts({
           allocation: Number(savedAllocation?.amount ?? 0),
-          actualAllocation: category.system_key === "groceries"
-            ? modalPeriodActuals.grocerySpend
-            : category.system_key === "credit_cards"
-              ? modalPeriodActuals.cardSpend
-              : Number(modalActualValues[category.id]) || 0,
+          actualAllocation: modalDirect,
           subcategories: categorySubcategories,
-          subcategoryActualAllocations: modalActualValues,
+          subcategoryActualAllocations: Object.fromEntries(
+            Object.entries(modalExpenseTotals.bySubcategory).map(([id, total]) => [id, String(total)]),
+          ),
           additionalChildAllocations: cardIds.map((id) =>
             data.cardAllocations.find(
               (row) => row.plan_id === modalPeriodPlan?.id && row.card_id === id,
             )?.amount ?? 0,
           ),
-          additionalChildActualAllocations: cardIds.map((id) =>
-            cardActualAllocation(id, chartPeriod, modalPeriodActuals.currency, data.cardPayments),
-          ),
+          additionalChildActualAllocations: [
+            ...cardIds.map((id) =>
+              cardActualAllocation(id, chartPeriod, modalPeriodActuals.currency, data.cardPayments),
+            ),
+            modalDirect,
+          ],
           nearLimitPercentage,
         });
         return {
@@ -1099,7 +1109,7 @@ export function BudgetModule({
   const modalVisibleAllocationRows = modalAllocationRows.filter((row) => row.amount > 0);
   const modalAllocationTotal = roundMoney(modalVisibleAllocationRows.reduce((total, row) => total + row.amount, 0));
   const modalActualSpendingTotal = categoryActualAllocation(
-    modalAllocationRows.map((row) => row.actual),
+    modalAllocationRows.map((row) => row.actual).concat(modalExpenseTotals.uncategorized),
   );
   const modalCategoryRow = chartCategory === "all"
     ? null
@@ -1138,11 +1148,12 @@ export function BudgetModule({
     <div className="page-content budget-content">
       <div className="page-heading budget-heading">
         <div className="budget-heading-copy"><h1>{dashboardGreeting(username)}</h1><p>Your budget plan, income and spending across every module, at a glance.</p></div>
-        {budgetTab === "plan" && <div className="budget-heading-actions">
+        {budgetTab !== "analytics" && <div className="budget-heading-actions">
           <label className="budget-month-control">Budget month
             <input required type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} />
           </label>
-          {selectedPlan && selectedMonth === currentDate.slice(0, 7) && !selectedPlan.closed_at
+          <button className={`button ${budgetTab === "expenses" ? "primary" : "secondary"}`} type="button" disabled={previewMode || !expenseCategories.length} onClick={() => openExpense()}><Plus size={15} /> Add expense</button>
+          {budgetTab === "plan" && (selectedPlan && selectedMonth === currentDate.slice(0, 7) && !selectedPlan.closed_at
             ? <button className="button primary" type="button" disabled={previewMode || loading || hasUnsavedChanges} onClick={() => {
                 setCloseBudgetError("");
                 setCarryUnallocated(true);
@@ -1150,11 +1161,12 @@ export function BudgetModule({
               }}><Archive size={15} /> Close &amp; start next budget</button>
             : !previewMode && (!selectedPlan || selectedPlan.closed_at)
               ? <button className="button primary" type="button" disabled={loading} onClick={openBudgetSetup}><Plus size={15} /> {selectedPlan ? "Set up next budget" : "Create budget"}</button>
-              : null}
+              : null)}
         </div>}
       </div>
       <nav className="budget-tab-bar" aria-label="Budget sections">
         <button type="button" className={budgetTab === "plan" ? "active" : ""} onClick={() => { setBudgetTab("plan"); window.history.replaceState(null, "", window.location.pathname); }}><WalletCards size={14} /> Budget Plan</button>
+        <button type="button" className={budgetTab === "expenses" ? "active" : ""} onClick={() => { setBudgetTab("expenses"); window.history.replaceState(null, "", `${window.location.pathname}?tab=expenses`); }}><ReceiptText size={14} /> Expenses</button>
         <button type="button" className={budgetTab === "analytics" ? "active" : ""} onClick={() => { setBudgetTab("analytics"); window.history.replaceState(null, "", `${window.location.pathname}?tab=analytics`); }}><TrendingUp size={14} /> Debt Snowball / Analytics</button>
       </nav>
       {previewMode && <div className="budget-info" role="status">Sign in to save monthly budget plans.</div>}
@@ -1163,6 +1175,21 @@ export function BudgetModule({
       {error && <div className="toast toast-error" role="alert"><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}
       {notice && !error && <div className="toast" role="status"><Check size={16} /><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={14} /></button></div>}
       {isHistorical && selectedPlan && <div className="budget-info" role="status">{monthName(selectedMonth)} is {isClosed ? "closed" : "a saved historical plan"}. Its income and allocations cannot be changed.</div>}
+
+      {legacyImport && legacyImport.rows.length > 0 && !loading && !dataError && <div className="budget-info legacy-import-banner"><span><strong>Move your saved spending to your account.</strong> Actual Spent amounts you typed before are only in this browser and are not counted until you move them.</span><button className="button secondary small" type="button" onClick={() => setShowLegacyImport(true)}>Review and move</button></div>}
+
+      {budgetTab === "expenses" && <ExpenseList
+        month={selectedMonth}
+        expenses={data.expenses}
+        categories={data.categories}
+        subcategories={data.subcategories}
+        disabled={previewMode}
+        onEdit={editExpense}
+        onDeleted={async (message) => {
+          await onRefresh();
+          showMessage(message);
+        }}
+      />}
 
       {budgetTab === "plan" && <>
       <div className="budget-cutoff-toolbar">
@@ -1229,7 +1256,7 @@ export function BudgetModule({
 
       <div className="budget-main-grid">
         <section className="panel budget-section budget-allocation-panel">
-          <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see actual spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="button secondary small danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}><Trash2 size={14} /> Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
+          <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see logged spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="button secondary small danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}><Trash2 size={14} /> Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
           <form onSubmit={(event) => void savePlan(event)}>
             <section className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
               <CutoffOverviewCard
@@ -1272,10 +1299,10 @@ export function BudgetModule({
                 <caption className="sr-only">Editable category allocations for {monthName(selectedMonth)}</caption>
                 <thead><tr><th scope="col">Category / Subcategory</th><th scope="col" className="budget-money-cell">Total Allocated</th><th scope="col" className="budget-money-cell cutoff-1-column">1st Cutoff Split</th><th scope="col" className="budget-money-cell cutoff-2-column">2nd Cutoff Split</th><th scope="col">Split Mode</th><th scope="col" className="budget-money-cell">Used / Actual</th><th scope="col" className="budget-money-cell">Remaining</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
-                  {allocationRows.map(({ category, amount, actual, remaining, status, calculatedFromSubcategories, autoTracked, loanSynced }) => {
+                  {allocationRows.map(({ category, amount, actual, direct, remaining, status, calculatedFromSubcategories, autoTracked, loanSynced }) => {
                     const categoryHasCardChildren = category.system_key === "credit_cards";
                     const hasSubcategories = calculatedFromSubcategories || categoryHasCardChildren;
-                    const canEditCategoryActual = !hasSubcategories && !loanSynced;
+                    const showDirectActual = calculatedFromSubcategories && direct > 0;
                     const categorySplit = effectiveSplitDraft[`category:${category.id}`] ?? allocationSplitFor(amount);
                     return (
                     <Fragment key={category.id}>
@@ -1321,33 +1348,10 @@ export function BudgetModule({
                             else setAllocationSplit(`category:${category.id}`, amount, mode);
                           }}
                         ><option value="FULL_1ST">100% 1st</option><option value="FULL_2ND">100% 2nd</option><option value="SPLIT_50_50">50 / 50</option><option value="CUSTOM">Custom</option></select>}</td>
-                        <td data-label="Actual Spent" className="budget-money-cell">{canEditCategoryActual
-                          ? <div className="budget-actual-control">
-                              <div>
-                                <input
-                                  aria-label={`Actual spent for ${category.name}`}
-                                  aria-invalid={Boolean(actualErrors[category.id])}
-                                  aria-describedby={actualErrors[category.id] ? `actual-error-${category.id}` : undefined}
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  inputMode="decimal"
-                                  disabled={planLocked}
-                                  value={actualAllocationDraft[category.id] ?? String(roundMoney(actual))}
-                                  onChange={(event) => updateCategoryActualSpent(category.id, event.target.value)}
-                                />
-                                <button
-                                  className="button secondary small budget-use-allocation"
-                                  type="button"
-                                  disabled={planLocked || saving}
-                                  aria-label={`Set actual spent equal to allocation for ${category.name}`}
-                                  onClick={() => setActualFromAllocation(category.id, amount)}
-                                ><RefreshCw size={12} /> Use allocation</button>
-                              </div>
-                              {actualFeedbackId === category.id && <small className="budget-actual-feedback" role="status"><Check size={11} /> Actual spent updated to allocation</small>}
-                              {actualErrors[category.id] && <small id={`actual-error-${category.id}`} className="budget-inline-error" role="alert">{actualErrors[category.id]}</small>}
-                            </div>
-                          : <span className={calculatedFromSubcategories || loanSynced ? "budget-calculated-value budget-synced-actual-value" : undefined}>{money(actual, actuals.currency)}{loanSynced && <small><Check size={10} /> Synced from Loans</small>}</span>}</td>
+                        <td data-label="Actual Spent" className="budget-money-cell"><span className="budget-actual-value">
+                          <span className={calculatedFromSubcategories || loanSynced ? "budget-calculated-value budget-synced-actual-value" : undefined}>{money(actual, actuals.currency)}{loanSynced && <small><Check size={10} /> Synced from Loans</small>}</span>
+                          {acceptsExpenses(category) && <button className="icon-button" type="button" disabled={previewMode} aria-label={`Add expense for ${category.name}`} title="Add expense" onClick={() => openExpense(category.id)}><Plus size={14} /></button>}
+                        </span></td>
                         <td data-label="Remaining" className={`budget-money-cell${remaining < 0 ? " budget-over-limit" : ""}${calculatedFromSubcategories ? " budget-calculated-money" : ""}`}>{money(remaining, actuals.currency)}</td>
                         <td data-label="Status"><span className={`budget-status ${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span></td>
                         <td data-label="Actions" className="budget-category-actions">
@@ -1373,6 +1377,7 @@ export function BudgetModule({
                               : <><div><strong>{category.name} subcategories</strong><span>Assigned {money(assignment.assignedAmount, actuals.currency)} of {money(assignment.parentAllocation, actuals.currency)}</span><span className={invalid ? "budget-over-limit" : ""}>{money(Math.max(0, assignment.leftToAssign), actuals.currency)} left to assign</span></div>{invalid && <p role="alert">Subcategories total {money(assignment.assignedAmount, actuals.currency)}, which exceeds the {category.name} allocation by {money(-assignment.leftToAssign, actuals.currency)}.</p>}</>}<button id={`add-subcategory-${category.id}`} className="text-button" type="button" disabled={planLocked || creatingSubcategoryFor !== null} onClick={() => { setCreatingSubcategoryFor(category.id); setNewSubcategoryDraft({ name: "", allocation: "" }); setError(""); }}><Plus size={13} /> Add subcategory</button></td>
                           </tr>;
                         })()}
+                        {showDirectActual && <tr className="budget-subcategory-summary budget-direct-actual"><td colSpan={9}><div><strong>Not in a subcategory</strong><span>{money(direct, actuals.currency)} spent{category.system_key === "groceries" && actuals.grocerySpend > 0 ? `, including ${money(actuals.grocerySpend, actuals.currency)} from grocery carts` : ""}</span></div></td></tr>}
                         {category.system_key === "credit_cards" && activeCards.map((card) => {
                           const cardAllocation = Number(cardAllocationDraft[card.id]) || 0;
                           const cardActual = cardActualAllocation(card.id, selectedMonth, actuals.currency, data.cardPayments);
@@ -1384,6 +1389,9 @@ export function BudgetModule({
                           const editError = validateSubcategoryDraft({ name: editingSubcategoryDraft.name, allocation: editingSubcategoryDraft.allocation, rows: subcategoryDrafts, categoryId: category.id, excludeId: subcategory.id });
                           const editInvalid = Boolean(editError);
                           const subcategorySplit = effectiveSplitDraft[`subcategory:${subcategory.id}`] ?? allocationSplitFor(subcategory.allocation);
+                          const subcategoryActual = selectedExpenseTotals.bySubcategory[subcategory.id] ?? 0;
+                          const subcategoryRemaining = roundMoney((Number(subcategory.allocation) || 0) - subcategoryActual);
+                          const isSavedSubcategory = data.subcategories.some((row) => row.id === subcategory.id);
                           return <tr className={`budget-subcategory-row${isEditing ? " editing" : ""}`} key={subcategory.id}>
                             <td data-label="Category / Subcategory">{isEditing ? <label className="budget-subcategory-name-input"><span className="sr-only">Subcategory name</span><input aria-label={`Edit ${subcategory.name} name`} maxLength={80} value={editingSubcategoryDraft.name} onChange={(event) => setEditingSubcategoryDraft({ ...editingSubcategoryDraft, name: event.target.value })} /></label> : <span className="budget-subcategory-name">{subcategory.name}</span>}</td>
                             <td data-label="Allocation" className="budget-money-cell"><input aria-label={`Edit ${subcategory.name} allocation`} type="number" min="0" step="0.01" inputMode="decimal" disabled={planLocked} value={subcategory.allocation} onChange={(event) => {
@@ -1399,31 +1407,10 @@ export function BudgetModule({
                             <td data-label="1st Cutoff Split" className="budget-money-cell cutoff-1-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 })}>{money(Number(subcategorySplit.cutoff1Amount), actuals.currency)}</button></td>
                             <td data-label="2nd Cutoff Split" className="budget-money-cell cutoff-2-column"><button type="button" className="budget-split-amount" disabled={planLocked} onClick={() => setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 })}>{money(Number(subcategorySplit.cutoff2Amount), actuals.currency)}</button></td>
                             <td data-label="Split Mode"><select className="budget-split-select" aria-label={`Split mode for ${subcategory.name}`} disabled={planLocked} value={subcategorySplit.splitMode} onChange={(event) => { const mode = event.target.value as AllocationSplitMode; if (mode === "CUSTOM") setSplitEditor({ id: `subcategory:${subcategory.id}`, label: subcategory.name, total: Number(subcategory.allocation) || 0 }); else setAllocationSplit(`subcategory:${subcategory.id}`, Number(subcategory.allocation) || 0, mode); }}><option value="FULL_1ST">100% 1st</option><option value="FULL_2ND">100% 2nd</option><option value="SPLIT_50_50">50 / 50</option><option value="CUSTOM">Custom</option></select></td>
-                            <td data-label="Actual Spent" className="budget-money-cell"><div className="budget-actual-control">
-                              <div>
-                                <input
-                                  aria-label={`Actual spent for ${subcategory.name}`}
-                                  aria-invalid={Boolean(actualErrors[subcategory.id])}
-                                  aria-describedby={actualErrors[subcategory.id] ? `actual-error-${subcategory.id}` : undefined}
-                                  type="number"
-                                  min="0"
-                                  step="0.01"
-                                  inputMode="decimal"
-                                  disabled={planLocked}
-                                  value={actualAllocationDraft[subcategory.id] ?? "0"}
-                                  onChange={(event) => updateCategoryActualSpent(subcategory.id, event.target.value)}
-                                />
-                                <button
-                                  className="button secondary small budget-use-allocation"
-                                  type="button"
-                                  disabled={planLocked || saving}
-                                  aria-label={`Set actual spent equal to allocation for ${subcategory.name}`}
-                                  onClick={() => setActualFromAllocation(subcategory.id, Number(subcategory.allocation) || 0)}
-                                ><RefreshCw size={12} /> Use allocation</button>
-                              </div>
-                              {actualFeedbackId === subcategory.id && <small className="budget-actual-feedback" role="status"><Check size={11} /> Actual spent updated to allocation</small>}
-                              {actualErrors[subcategory.id] && <small id={`actual-error-${subcategory.id}`} className="budget-inline-error" role="alert">{actualErrors[subcategory.id]}</small>}
-                            </div></td><td data-label="Remaining" className={`budget-money-cell${(Number(subcategory.allocation) || 0) - (Number(actualAllocationDraft[subcategory.id]) || 0) < 0 ? " budget-over-limit" : ""}`}>{money((Number(subcategory.allocation) || 0) - (Number(actualAllocationDraft[subcategory.id]) || 0), actuals.currency)}</td><td data-label="Status">—</td>
+                            <td data-label="Actual Spent" className="budget-money-cell"><span className="budget-actual-value">
+                              <span>{money(subcategoryActual, actuals.currency)}</span>
+                              {acceptsExpenses(category) && <button className="icon-button" type="button" disabled={previewMode || !isSavedSubcategory} aria-label={`Add expense for ${subcategory.name}`} title={isSavedSubcategory ? "Add expense" : "Save the plan before adding expenses here"} onClick={() => openExpense(category.id, subcategory.id)}><Plus size={14} /></button>}
+                            </span></td><td data-label="Remaining" className={`budget-money-cell${subcategoryRemaining < 0 ? " budget-over-limit" : ""}`}>{money(subcategoryRemaining, actuals.currency)}</td><td data-label="Status">—</td>
                             <td data-label="Actions" className="budget-category-actions">{isEditing ? <><button className="text-button" type="button" onClick={() => setEditingSubcategoryId(null)}>Cancel</button><button className="button primary small" type="button" disabled={editInvalid} onClick={() => applySubcategoryEdit(category, subcategory)}>Apply Changes</button>{editInvalid && <small className="budget-inline-error" role="alert">{editError}</small>}</> : <><button className="icon-button" type="button" disabled={planLocked || editingSubcategoryId !== null || creatingSubcategoryFor !== null} aria-label={`Edit ${subcategory.name}`} onClick={() => beginEditingSubcategory(subcategory)}><PencilLine size={14} /></button>                            <button className="icon-button danger-text" type="button" disabled={planLocked} aria-label={`Delete ${subcategory.name}`} onClick={() => setDeleteSubcategoryTarget({ row: subcategory, parentCategoryId: category.id, parentName: category.name })}><Trash2 size={14} /></button></>}</td>
                           </tr>;
                         })}
@@ -1447,12 +1434,13 @@ export function BudgetModule({
             <div className="budget-save-bar">
               <span className={hasUnsavedChanges ? "budget-unsaved" : "budget-saved"} role="status"><i aria-hidden="true" />{hasUnsavedChanges ? "Unsaved Changes" : "All changes saved"}</span>
               <span className="budget-cutoff-save-summary">Total Allocated: <strong>{money(cutoffView === "cutoff_1" ? cutoffTotals.cutoff1 : cutoffView === "cutoff_2" ? cutoffTotals.cutoff2 : allocationTotal, actuals.currency)}</strong> ({cutoffView === "cutoff_1" ? paydayCutoffs[0].label : cutoffView === "cutoff_2" ? paydayCutoffs[1].label : "All Month"})</span>
-              <div><button type="button" className="button secondary" disabled={planLocked || saving || !hasUnsavedChanges} onClick={discardPlanChanges}>Discard Changes</button>              <button type="submit" className="button primary" disabled={planLocked || saving || loading || !hasUnsavedChanges || allocationTotal > displayIncome || cardAllocationTotal > creditCardAllocation || hasInvalidSubcategoryAllocations || hasInvalidActualSpending}>{saving ? "Saving…" : "Save Monthly Plan"}</button></div>
+              <div><button type="button" className="button secondary" disabled={planLocked || saving || !hasUnsavedChanges} onClick={discardPlanChanges}>Discard Changes</button>              <button type="submit" className="button primary" disabled={planLocked || saving || loading || !hasUnsavedChanges || allocationTotal > displayIncome || cardAllocationTotal > creditCardAllocation || hasInvalidSubcategoryAllocations}>{saving ? "Saving…" : "Save Monthly Plan"}</button></div>
             </div>
           </form>
         </section>
       </div>
 
+      {selectedExpenseTotals.uncategorized > 0 && <p className="budget-currency-note">Actual spending includes {money(selectedExpenseTotals.uncategorized, actuals.currency)} from deleted categories. Open Expenses to move it to another category.</p>}
       {actuals.foreignSpending.length > 0 && <p className="budget-currency-note">Other-currency spending is not converted into this plan: {actuals.foreignSpending.map((item) => money(item.amount, item.currency)).join(" · ")}.</p>}
 
       </>}
@@ -1580,6 +1568,44 @@ export function BudgetModule({
           if (!closingBudget) setShowCloseBudget(false);
         }}
         onConfirm={() => void closeBudget()}
+      />}
+
+      {expenseTarget && <ExpenseFormDialog
+        target={expenseTarget}
+        categories={expenseCategories}
+        subcategories={data.subcategories}
+        currencyForMonth={currencyForMonth}
+        remainingFor={(categoryId, subcategoryId, month) => {
+          if (month !== selectedMonth) return null;
+          if (!subcategoryId) return allocationRows.find((row) => row.category.id === categoryId)?.remaining ?? null;
+          const subcategory = subcategoryDrafts.find((row) => row.id === subcategoryId);
+          return subcategory
+            ? roundMoney((Number(subcategory.allocation) || 0) - (selectedExpenseTotals.bySubcategory[subcategoryId] ?? 0))
+            : null;
+        }}
+        onClose={() => setExpenseTarget(null)}
+        onSaved={async (message) => {
+          setExpenseTarget(null);
+          await onRefresh();
+          showMessage(message);
+        }}
+      />}
+
+      {showLegacyImport && legacyImport && <LegacyImportDialog
+        rows={legacyImport.rows}
+        skipped={legacyImport.skipped}
+        onClose={() => setShowLegacyImport(false)}
+        onImported={async (message) => {
+          try {
+            archiveLegacyActuals(window.localStorage, legacyImport.months);
+          } catch {
+            // The values are saved. If they are offered again, importing them adds nothing.
+          }
+          setShowLegacyImport(false);
+          setLegacyVersion((version) => version + 1);
+          await onRefresh();
+          showMessage(message);
+        }}
       />}
 
       {setup && <BudgetSetupWizard

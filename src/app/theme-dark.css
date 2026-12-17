@@ -632,8 +632,16 @@
 :root.dark .budget-subcategory-summary p { color: #ff938a; }
 :root.dark .budget-subcategory-summary.invalid > td { border-left: 3px solid #c03e3d; }
 :root.dark .budget-category-table .budget-subcategory-row > td { background: #0d162a; }
-:root.dark .budget-actual-feedback { color: #00d492; }
-:root.dark .budget-actual-save { color: #00d492; background: #192338; }
+:root.dark .budget-actual-value .icon-button { border-color: var(--line); color: var(--accent-dark); }
+:root.dark .legacy-import-rows li { border-bottom: 1px solid #1e283d; color: #b1c4de; }
+:root.dark .legacy-import-rows small { color: #788aa2; }
+:root.dark .expense-log .panel-heading p { color: #7f91ab; }
+:root.dark .expense-total { border: 1px solid #202a3f; background: #0d162a; color: #7f91ab; }
+:root.dark .expense-total strong { color: #b0c3df; }
+:root.dark .expense-row { border-bottom: 1px solid #1e283d; }
+:root.dark .expense-row > div strong { color: #b1c4de; }
+:root.dark .expense-row > div small { color: #788aa2; }
+:root.dark .expense-row > b { color: #bfd1ee; }
 :root.dark .budget-synced-actual small { color: #00d492; }
 :root.dark .budget-card-actual-note { border: 1px solid #202a3f; background: #0c1529; color: #879ab4; }
 :root.dark .budget-card-actual-note svg { color: #00d492; }

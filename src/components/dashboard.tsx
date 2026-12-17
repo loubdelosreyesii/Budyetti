@@ -221,6 +221,7 @@ export function Dashboard({
     groceryCarts: budget.groceryCarts,
     loans: budget.loans,
     loanInstallments: budget.loanInstallments,
+    expenses: budget.expenses,
   }), [
     budget.allocations,
     budget.cardAllocations,
@@ -228,6 +229,7 @@ export function Dashboard({
     budget.categories,
     budget.subcategories,
     budget.subcategoryAllocations,
+    budget.expenses,
     budget.groceryCarts,
     budget.loanInstallments,
     budget.loans,
@@ -985,7 +987,7 @@ export function Dashboard({
           budgetStatus={{
             currency: currentBudget.currency,
             allocated: Number(groceryCategoryBudget?.amount ?? 0),
-            spent: currentBudget.grocerySpend,
+            spent: groceryCategoryBudget?.actual ?? currentBudget.grocerySpend,
             configured: Boolean(currentBudget.plan && groceryCategoryBudget),
             foreignSpending: currentBudget.foreignGrocerySpending,
           }}

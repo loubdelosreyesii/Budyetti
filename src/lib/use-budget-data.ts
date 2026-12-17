@@ -6,6 +6,7 @@ import type {
   BudgetAllocation,
   BudgetCardAllocation,
   BudgetCategory,
+  BudgetExpense,
   BudgetSubcategory,
   BudgetSubcategoryAllocation,
   BudgetIncomeSnapshot,
@@ -29,6 +30,7 @@ export type BudgetData = {
   groceryCarts: GroceryCart[];
   loans: Loan[];
   loanInstallments: LoanInstallment[];
+  expenses: BudgetExpense[];
 };
 
 const emptyData: BudgetData = {
@@ -44,7 +46,27 @@ const emptyData: BudgetData = {
   groceryCarts: [],
   loans: [],
   loanInstallments: [],
+  expenses: [],
 };
+
+const expensePageSize = 1000;
+
+/** Reads every expense. The server caps the rows in one response, so a long log needs several. */
+async function loadExpenses(supabase: NonNullable<ReturnType<typeof createSupabaseBrowserClient>>) {
+  const rows: BudgetExpense[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("budget_expenses")
+      .select("*", { count: "exact" })
+      .order("spent_at", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(rows.length, rows.length + expensePageSize - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (!data?.length || rows.length >= (count ?? 0)) return { data: rows, error: null };
+  }
+}
 
 export function useBudgetData(previewMode: boolean) {
   const [data, setData] = useState<BudgetData>(emptyData);
@@ -81,6 +103,7 @@ export function useBudgetData(previewMode: boolean) {
         groceryResult,
         loanResult,
         installmentResult,
+        expenseResult,
       ] = await Promise.all([
         supabase.from("budget_income_sources").select("*").order("created_at"),
         supabase.from("budget_categories").select("*").is("deleted_at", null).order("name"),
@@ -94,6 +117,7 @@ export function useBudgetData(previewMode: boolean) {
         supabase.from("grocery_carts").select("*").order("completed_at", { ascending: false }),
         supabase.from("loans").select("*").order("created_at"),
         supabase.from("loan_installments").select("*").order("due_date"),
+        loadExpenses(supabase),
       ]);
       const failure =
         incomeResult.error ??
@@ -107,7 +131,8 @@ export function useBudgetData(previewMode: boolean) {
         paymentResult.error ??
         groceryResult.error ??
         loanResult.error ??
-        installmentResult.error;
+        installmentResult.error ??
+        expenseResult.error;
       if (failure) {
         setError(failure.message);
         setLoading(false);
@@ -126,6 +151,7 @@ export function useBudgetData(previewMode: boolean) {
         groceryCarts: groceryResult.data ?? [],
         loans: loanResult.data ?? [],
         loanInstallments: installmentResult.data ?? [],
+        expenses: expenseResult.data ?? [],
       });
     } catch {
       setError("Budget records could not be loaded. Check your connection and try again.");

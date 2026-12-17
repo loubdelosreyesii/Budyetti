@@ -25,7 +25,7 @@ import {
   totalMonthlyIncome,
   validateActualAllocationInput,
   validateNearLimitPercentage,
-  actualSpendingDraftHasChanges,
+  expenseTotals,
   normalizeNearLimitPercentage,
   defaultNearLimitPercentage,
   budgetPeriodDefaults,
@@ -40,6 +40,7 @@ import {
   defaultPaydayCutoffs,
   normalizeCustomAllocationSplit,
   type BudgetAllocation,
+  type BudgetExpense,
   type BudgetPlan,
   type CardPayment,
   type GroceryCart,
@@ -693,9 +694,63 @@ test("manual setup income validates names and exact non-negative totals", () => 
   assert.equal(setupIncomeIsValid([{ id: "bad", name: "Refund", amount: "-1" }]), false);
 });
 
-test("Actual Spent drafts participate in save and discard change tracking", () => {
-  assert.equal(actualSpendingDraftHasChanges({ groceries: "10000" }, { groceries: "0" }), true);
-  assert.equal(actualSpendingDraftHasChanges({ groceries: "10000.00" }, { groceries: "10000" }), false);
-  assert.equal(actualSpendingDraftHasChanges({ groceries: "" }, { groceries: "10000" }), true);
-  assert.equal(actualSpendingDraftHasChanges({ groceries: "-1" }, {}), true);
+function expense(values: Partial<BudgetExpense>): BudgetExpense {
+  return { id: "e", user_id: "user", category_id: "food", subcategory_id: null, category_name: "Food", amount: 100, currency: "PHP", spent_at: "2026-06-10", payment_method: "cash", notes: "", import_key: null, created_at: "", updated_at: "", ...values };
+}
+
+test("expense totals stay within the month and currency and never drop an expense", () => {
+  const totals = expenseTotals({
+    month: "2026-06",
+    currency: "PHP",
+    categoryIds: ["food", "rent"],
+    subcategoryIds: ["lunch"],
+    expenses: [
+      expense({ subcategory_id: "lunch", amount: 0.1 }),
+      expense({ subcategory_id: "lunch", amount: 0.2 }),
+      expense({ subcategory_id: "deleted-subcategory", amount: 40 }),
+      expense({ amount: 60 }),
+      expense({ category_id: "rent", spent_at: "2026-06-30", amount: 5000 }),
+      expense({ category_id: "deleted-category", amount: 7 }),
+      expense({ category_id: null, amount: 3 }),
+      expense({ spent_at: "2026-05-31", amount: 900 }),
+      expense({ spent_at: "2026-07-01", amount: 900 }),
+      expense({ currency: "USD", amount: 900 }),
+    ],
+  });
+  assert.deepEqual(totals, { direct: { food: 100, rent: 5000 }, bySubcategory: { lunch: 0.3 }, uncategorized: 10 });
+});
+
+test("budget actuals add logged expenses to automatic spending", () => {
+  const plans = [{ id: "plan", plan_month: "2026-06-01", currency: "PHP", income_snapshot: 10000 }] as BudgetPlan[];
+  const allocations = [
+    { plan_id: "plan", category_id: "groceries", category_key: "groceries", amount: 3000 },
+    { plan_id: "plan", category_id: "rent", category_key: null, amount: 5000 },
+  ] as BudgetAllocation[];
+  const carts = [{ id: "cart", status: "completed", completed_at: "2026-06-03T10:00:00Z", currency: "PHP", total: 1200 }] as GroceryCart[];
+  const result = calculateBudgetActuals({
+    month: "2026-06", currency: "PHP", plans, allocations, incomeSources: [], incomeSnapshots: [], cardAllocations: [], cardPayments: [],
+    groceryCarts: carts,
+    expenses: [
+      expense({ category_id: "groceries", amount: 300 }),
+      expense({ category_id: "rent", amount: 4500 }),
+      expense({ category_id: null, amount: 50 }),
+      expense({ category_id: "rent", currency: "USD", amount: 20 }),
+    ],
+  });
+  assert.deepEqual(result.categories.map((category) => category.actual), [1500, 4500]);
+  assert.equal(result.grocerySpend, 1200);
+  assert.equal(result.spent, 6050);
+  assert.deepEqual(result.foreignSpending, [{ currency: "USD", amount: 20 }]);
+});
+
+test("spending outside a subcategory still counts toward a category with subcategories", () => {
+  const amounts = categoryAmounts({
+    allocation: "0",
+    actualAllocation: 1200,
+    subcategories: [{ id: "rice", allocation: "2000" }],
+    subcategoryActualAllocations: { rice: "300" },
+    additionalChildActualAllocations: [1200],
+  });
+  assert.equal(amounts.actualAllocation, 1500);
+  assert.equal(amounts.remaining, 500);
 });
