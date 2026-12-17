@@ -14,11 +14,13 @@ import type {
   CardPayment,
   GroceryCart,
   IncomeSource,
+  OneTimeIncome,
 } from "@/lib/budget";
 import type { Loan, LoanInstallment } from "@/lib/loans";
 
 export type BudgetData = {
   incomeSources: IncomeSource[];
+  oneTimeIncome: OneTimeIncome[];
   categories: BudgetCategory[];
   plans: BudgetPlan[];
   incomeSnapshots: BudgetIncomeSnapshot[];
@@ -35,6 +37,7 @@ export type BudgetData = {
 
 const emptyData: BudgetData = {
   incomeSources: [],
+  oneTimeIncome: [],
   categories: [],
   plans: [],
   incomeSnapshots: [],
@@ -104,6 +107,7 @@ export function useBudgetData(previewMode: boolean) {
         loanResult,
         installmentResult,
         expenseResult,
+        oneTimeResult,
       ] = await Promise.all([
         supabase.from("budget_income_sources").select("*").order("created_at"),
         supabase.from("budget_categories").select("*").is("deleted_at", null).order("name"),
@@ -118,6 +122,7 @@ export function useBudgetData(previewMode: boolean) {
         supabase.from("loans").select("*").order("created_at"),
         supabase.from("loan_installments").select("*").order("due_date"),
         loadExpenses(supabase),
+        supabase.from("budget_one_time_income").select("*").order("received_on", { ascending: false }).order("created_at", { ascending: false }),
       ]);
       const failure =
         incomeResult.error ??
@@ -132,7 +137,8 @@ export function useBudgetData(previewMode: boolean) {
         groceryResult.error ??
         loanResult.error ??
         installmentResult.error ??
-        expenseResult.error;
+        expenseResult.error ??
+        oneTimeResult.error;
       if (failure) {
         setError(failure.message);
         setLoading(false);
@@ -140,6 +146,7 @@ export function useBudgetData(previewMode: boolean) {
       }
       setData({
         incomeSources: incomeResult.data ?? [],
+        oneTimeIncome: oneTimeResult.data ?? [],
         categories: categoryResult.data ?? [],
         plans: planResult.data ?? [],
         incomeSnapshots: incomeSnapshotResult.data ?? [],

@@ -45,9 +45,12 @@ import {
   type CardPayment,
   type GroceryCart,
   incomeSourceMonth,
+  oneTimeIncomeTotal,
+  validateOneTimeIncome,
   savedIncomeHistory,
   startingAmountTotals,
   type IncomeSource,
+  type OneTimeIncome,
   type SubcategoryDraft,
   roundMoney,
 } from "./budget.ts";
@@ -143,6 +146,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     recurring_income_snapshot: 80000,
     starting_amount_snapshot: 5000,
     carry_forward_snapshot: 0,
+    one_time_income_snapshot: 0,
     unallocated_snapshot: 12000,
     starting_amount_mode: "carry_forward",
     period_start_date: "2026-06-01",
@@ -166,6 +170,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     recurringIncome: 80000,
     startingAmount: 5000,
     carryForward: 0,
+    oneTimeIncome: 0,
     available: 85000,
   });
   assert.deepEqual(projectedPlanIncome({
@@ -178,6 +183,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     recurringIncome: 80000,
     startingAmount: 0,
     carryForward: 12000,
+    oneTimeIncome: 0,
     available: 92000,
   });
   assert.deepEqual(projectedPlanIncome({
@@ -190,6 +196,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     recurringIncome: 80000,
     startingAmount: 5000,
     carryForward: 0,
+    oneTimeIncome: 0,
     available: 85000,
   });
   assert.deepEqual(projectedPlanIncome({
@@ -202,6 +209,7 @@ test("projected plan income adds starting amounts once or resets them monthly", 
     recurringIncome: 80000,
     startingAmount: 5000,
     carryForward: 12000,
+    oneTimeIncome: 0,
     available: 97000,
   });
 });
@@ -216,6 +224,7 @@ test("budget actuals include completed same-currency groceries and manual card p
     recurring_income_snapshot: 10000,
     starting_amount_snapshot: 0,
     carry_forward_snapshot: 0,
+    one_time_income_snapshot: 0,
     unallocated_snapshot: 5000,
     starting_amount_mode: "carry_forward",
     period_start_date: "2026-06-01",
@@ -753,4 +762,40 @@ test("spending outside a subcategory still counts toward a category with subcate
   });
   assert.equal(amounts.actualAllocation, 1500);
   assert.equal(amounts.remaining, 500);
+});
+
+test("one-time income counts only in its own month, currency and cutoff", () => {
+  const entry = (values: Partial<OneTimeIncome>) => ({
+    id: "e", user_id: "user", name: "Gig", income_type: "freelance", amount: 3000, currency: "PHP",
+    received_on: "2026-12-10", notes: "", created_at: "", updated_at: "", ...values,
+  }) satisfies OneTimeIncome;
+  const entries = [entry({}), entry({ amount: 500.5, received_on: "2026-12-20" }), entry({ amount: 40, currency: "USD" })];
+  assert.equal(oneTimeIncomeTotal(entries, "2026-12", "PHP"), 3500.5);
+  assert.equal(oneTimeIncomeTotal(entries, "2027-01", "PHP"), 0);
+
+  const project = (month: string, plans: BudgetPlan[] = []) => projectedPlanIncome({
+    month, currency: "PHP", mode: "carry_forward", plans, incomeSources: [], oneTimeIncome: entries,
+  });
+  assert.equal(project("2026-12").available, 3500.5);
+  const december = { currency: "PHP", plan_month: "2026-12-01", unallocated_snapshot: 1000, recurring_income_snapshot: 20000 } as BudgetPlan;
+  assert.deepEqual(project("2027-01", [december]), {
+    recurringIncome: 0, startingAmount: 0, carryForward: 1000, oneTimeIncome: 0, available: 1000,
+  });
+  assert.deepEqual(savedIncomeHistory([december], "PHP", entries), [{ month: "2026-12", amount: 23500.5 }]);
+
+  const december10kIncome = 13500.5;
+  const php = entries.slice(0, 2);
+  assert.deepEqual(cutoffIncomeTotals(december10kIncome, [], defaultPaydayCutoffs(), php), { cutoff1: 8000, cutoff2: 5500.5 });
+  const custom = defaultPaydayCutoffs();
+  custom[0].endDay = 5;
+  assert.deepEqual(cutoffIncomeTotals(december10kIncome, [], custom, php), { cutoff1: 5000, cutoff2: 8500.5 });
+});
+
+test("one-time income must be named, positive and already received", () => {
+  const draft = { name: "Gig", amount: "3000", receivedOn: "2026-12-17" };
+  assert.equal(validateOneTimeIncome(draft, "2026-12-17"), "");
+  assert.match(validateOneTimeIncome({ ...draft, receivedOn: "2026-12-18" }, "2026-12-17"), /future/);
+  assert.match(validateOneTimeIncome({ ...draft, amount: "0" }, "2026-12-17"), /greater than zero/);
+  assert.match(validateOneTimeIncome({ ...draft, amount: "1.234" }, "2026-12-17"), /two decimals/);
+  assert.match(validateOneTimeIncome({ ...draft, name: " " }, "2026-12-17"), /name/);
 });

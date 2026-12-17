@@ -124,6 +124,7 @@ export function BudgetSetupWizard({
     mode: startingMode,
     plans: data.plans,
     incomeSources: data.incomeSources,
+    oneTimeIncome: data.oneTimeIncome,
   });
   const existingIncomeRows = data.incomeSources
     .filter((source) => source.active && source.currency === currency)
@@ -135,7 +136,7 @@ export function BudgetSetupWizard({
   const carryAmount = carryForward ? Math.max(0, Number(sourcePlan?.unallocated_snapshot ?? 0)) : 0;
   const availableIncome = incomeMode === "existing"
     ? incomeProjection.available
-    : roundMoney(setupIncomeTotal(manualIncome) + carryAmount);
+    : roundMoney(setupIncomeTotal(manualIncome) + carryAmount + incomeProjection.oneTimeIncome);
   const effectiveAllocations = Object.fromEntries(categoryRows.map((category) => {
     const loanAllocation = loanAllocationForCategory(category.id, data.loans);
     if (loanAllocation > 0) return [category.id, String(loanAllocation)];
@@ -452,11 +453,12 @@ export function BudgetSetupWizard({
         <div className="budget-setup-section-heading"><div><h3>Budget income</h3><p>Choose existing income or enter setup-only income for this period.</p></div></div>
         <div className="budget-setup-choice" role="radiogroup" aria-label="Income source">
           <label><input type="radio" name="budget-income-mode" value="existing" checked={incomeMode === "existing"} onChange={() => setIncomeMode("existing")} /> <span><strong>Use existing income</strong><small>Copy the active income sources for {currency}.</small></span></label>
-          <label><input type="radio" name="budget-income-mode" value="manual" checked={incomeMode === "manual"} onChange={() => setIncomeMode("manual")} /> <span><strong>Enter income manually</strong><small>Add one-time income entries without duplicating global sources.</small></span></label>
+          <label><input type="radio" name="budget-income-mode" value="manual" checked={incomeMode === "manual"} onChange={() => setIncomeMode("manual")} /> <span><strong>Enter income manually</strong><small>Type the income for this budget only, without changing your saved income.</small></span></label>
         </div>
         {incomeMode === "existing" ? <div className="budget-setup-income-list">
           {existingIncomeRows.map((row) => <div key={row.id}><span>{row.name}</span><strong>{money(row.amount, currency)}</strong></div>)}
           <div><span>Starting amounts</span><strong>{money(incomeProjection.startingAmount, currency)}</strong></div>
+          {incomeProjection.oneTimeIncome > 0 && <div><span>One-time income</span><strong>{money(incomeProjection.oneTimeIncome, currency)}</strong></div>}
           <div><span>Carry forward</span><strong>{money(carryAmount, currency)}</strong></div>
         </div> : <div className="budget-setup-manual-income">
           {manualIncome.map((entry) => <div className="budget-setup-income-row" key={entry.id}>
@@ -547,7 +549,8 @@ export function BudgetSetupWizard({
           </section>
           <section className="budget-setup-review-card" aria-label="Income summary">
             <h4>Income summary</h4>{renderIncomeRows()}
-            <div><span>Carry forward</span><strong>{money(carryAmount, currency)}</strong></div>
+            {incomeProjection.oneTimeIncome > 0 && <div><span>One-time income</span><strong>{money(incomeProjection.oneTimeIncome, currency)}</strong></div>}
+          <div><span>Carry forward</span><strong>{money(carryAmount, currency)}</strong></div>
           </section>
           <section className="budget-setup-review-card" aria-label="Category allocation summary">
             <h4>Category allocation summary</h4>{categoryRows.map((category) => <div key={category.id}><span>{category.name}</span><strong>{money(Number(effectiveAllocations[category.id]) || 0, currency)}</strong></div>)}

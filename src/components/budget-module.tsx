@@ -251,6 +251,7 @@ export function BudgetModule({
     mode: startingAmountMode,
     plans: data.plans,
     incomeSources: data.incomeSources,
+    oneTimeIncome: data.oneTimeIncome,
   });
   const currentIncome = selectedPlan?.income_source_mode === "manual"
     ? Number(selectedPlan.income_snapshot)
@@ -391,10 +392,18 @@ export function BudgetModule({
   const currencyIncomeSources = data.incomeSources.filter((source) =>
     source.active && source.currency === planCurrency,
   );
+  const monthOneTimeIncome = data.oneTimeIncome.filter((entry) =>
+    entry.currency === planCurrency && entry.received_on.slice(0, 7) === selectedMonth,
+  );
+  const displayOneTimeIncome = isHistorical && selectedPlan
+    ? Number(selectedPlan.one_time_income_snapshot)
+    : incomeProjection.oneTimeIncome;
   const cutoffIncomes = cutoffIncomeTotals(
     isHistorical ? actuals.income : currentIncome,
     currencyIncomeSources,
     paydayCutoffs,
+    // A finished budget leaves out income that was recorded after it ended.
+    displayOneTimeIncome === incomeProjection.oneTimeIncome ? monthOneTimeIncome : [],
   );
   const allocationTotal = categoryAllocationTotal(effectiveAllocationDraft);
   const cardAllocationTotal = categoryAllocationTotal(cardAllocationDraft);
@@ -994,6 +1003,9 @@ export function BudgetModule({
     ...(chartStartingAmount > 0
       ? [{ name: "Starting amounts", monthlyAmount: chartStartingAmount }]
       : []),
+    ...(displayOneTimeIncome > 0
+      ? [{ name: "One-time income", monthlyAmount: displayOneTimeIncome }]
+      : []),
     ...(chartCarryForward > 0
       ? [{ name: "Unallocated funds carried forward", monthlyAmount: chartCarryForward }]
       : []),
@@ -1017,6 +1029,7 @@ export function BudgetModule({
     mode: startingAmountMode,
     plans: data.plans,
     incomeSources: data.incomeSources,
+    oneTimeIncome: data.oneTimeIncome,
   });
   const modalDisplayIncome = chartPeriod === selectedMonth
     ? displayIncome
@@ -1035,6 +1048,9 @@ export function BudgetModule({
               .map((source) => ({ name: source.name, monthlyAmount: monthlyIncomeAmount(Number(source.amount), source.frequency) }))),
         ...(Number(modalPeriodPlan?.starting_amount_snapshot ?? 0) > 0
           ? [{ name: "Starting amounts", monthlyAmount: Number(modalPeriodPlan?.starting_amount_snapshot) }]
+          : []),
+        ...(Number(modalPeriodPlan?.one_time_income_snapshot ?? 0) > 0
+          ? [{ name: "One-time income", monthlyAmount: Number(modalPeriodPlan?.one_time_income_snapshot) }]
           : []),
         ...(Number(modalPeriodPlan?.carry_forward_snapshot ?? 0) > 0
           ? [{ name: "Unallocated funds carried forward", monthlyAmount: Number(modalPeriodPlan?.carry_forward_snapshot) }]
@@ -1410,14 +1426,14 @@ export function BudgetModule({
                             <td data-label="Actual Spent" className="budget-money-cell"><span className="budget-actual-value">
                               <span>{money(subcategoryActual, actuals.currency)}</span>
                               {acceptsExpenses(category) && <button className="icon-button" type="button" disabled={previewMode || !isSavedSubcategory} aria-label={`Add expense for ${subcategory.name}`} title={isSavedSubcategory ? "Add expense" : "Save the plan before adding expenses here"} onClick={() => openExpense(category.id, subcategory.id)}><Plus size={14} /></button>}
-                            </span></td><td data-label="Remaining" className={`budget-money-cell${subcategoryRemaining < 0 ? " budget-over-limit" : ""}`}>{money(subcategoryRemaining, actuals.currency)}</td><td data-label="Status">—</td>
-                            <td data-label="Actions" className="budget-category-actions">{isEditing ? <><button className="text-button" type="button" onClick={() => setEditingSubcategoryId(null)}>Cancel</button><button className="button primary small" type="button" disabled={editInvalid} onClick={() => applySubcategoryEdit(category, subcategory)}>Apply Changes</button>{editInvalid && <small className="budget-inline-error" role="alert">{editError}</small>}</> : <><button className="icon-button" type="button" disabled={planLocked || editingSubcategoryId !== null || creatingSubcategoryFor !== null} aria-label={`Edit ${subcategory.name}`} onClick={() => beginEditingSubcategory(subcategory)}><PencilLine size={14} /></button>                            <button className="icon-button danger-text" type="button" disabled={planLocked} aria-label={`Delete ${subcategory.name}`} onClick={() => setDeleteSubcategoryTarget({ row: subcategory, parentCategoryId: category.id, parentName: category.name })}><Trash2 size={14} /></button></>}</td>
+                            </span></td><td data-label="Remaining" className={`budget-money-cell${subcategoryRemaining < 0 ? " budget-over-limit" : ""}`}>{money(subcategoryRemaining, actuals.currency)}</td><td data-label="Status" hidden={isEditing}>—</td>
+                            <td data-label="Actions" className="budget-category-actions" colSpan={isEditing ? 2 : undefined}>{isEditing ? <><div className="budget-row-buttons"><button className="button secondary small" type="button" onClick={() => setEditingSubcategoryId(null)}>Cancel</button><button className="button primary small" type="button" disabled={editInvalid} onClick={() => applySubcategoryEdit(category, subcategory)}>Apply Changes</button></div>{editInvalid && <small className="budget-inline-error" role="alert">{editError}</small>}</> : <><button className="icon-button" type="button" disabled={planLocked || editingSubcategoryId !== null || creatingSubcategoryFor !== null} aria-label={`Edit ${subcategory.name}`} onClick={() => beginEditingSubcategory(subcategory)}><PencilLine size={14} /></button>                            <button className="icon-button danger-text" type="button" disabled={planLocked} aria-label={`Delete ${subcategory.name}`} onClick={() => setDeleteSubcategoryTarget({ row: subcategory, parentCategoryId: category.id, parentName: category.name })}><Trash2 size={14} /></button></>}</td>
                           </tr>;
                         })}
                         {creatingSubcategoryFor === category.id && (() => {
                           const createError = validateSubcategoryDraft({ name: newSubcategoryDraft.name, allocation: newSubcategoryDraft.allocation, rows: subcategoryDrafts, categoryId: category.id });
                           const invalid = Boolean(createError);
-                          return <tr className="budget-subcategory-row editing"><td data-label="Category / Subcategory"><label className="budget-subcategory-name-input"><span className="sr-only">New subcategory name</span><input autoFocus aria-label={`New subcategory name for ${category.name}`} maxLength={80} value={newSubcategoryDraft.name} onChange={(event) => setNewSubcategoryDraft({ ...newSubcategoryDraft, name: event.target.value })} placeholder="Subcategory name" /></label></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`New subcategory allocation for ${category.name}`} type="number" min="0" step="0.01" inputMode="decimal" value={newSubcategoryDraft.allocation} onChange={(event) => { if (isValidAllocationInput(event.target.value)) setNewSubcategoryDraft({ ...newSubcategoryDraft, allocation: event.target.value }); }} placeholder="0.00" /></td><td data-label="1st Cutoff Split">100% on save</td><td data-label="2nd Cutoff Split">₱0.00</td><td data-label="Split Mode">1st</td><td data-label="Actual Spent" className="budget-money-cell">—</td><td data-label="Remaining" className="budget-money-cell">—</td><td data-label="Status">—</td><td data-label="Actions" className="budget-category-actions"><button className="text-button" type="button" onClick={() => { setCreatingSubcategoryFor(null); setNewSubcategoryDraft({ name: "", allocation: "" }); }}>Cancel</button><button className="button primary small" type="button" disabled={invalid || addingSubcategory} onClick={() => addSubcategoryToDraft(category)}>Add Subcategory</button>{invalid && newSubcategoryDraft.name && <small className="budget-inline-error" role="alert">{createError}</small>}</td></tr>;
+                          return <tr className="budget-subcategory-row editing"><td data-label="Category / Subcategory"><label className="budget-subcategory-name-input"><span className="sr-only">New subcategory name</span><input autoFocus aria-label={`New subcategory name for ${category.name}`} maxLength={80} value={newSubcategoryDraft.name} onChange={(event) => setNewSubcategoryDraft({ ...newSubcategoryDraft, name: event.target.value })} placeholder="Subcategory name" /></label></td><td data-label="Allocation" className="budget-money-cell"><input aria-label={`New subcategory allocation for ${category.name}`} type="number" min="0" step="0.01" inputMode="decimal" value={newSubcategoryDraft.allocation} onChange={(event) => { if (isValidAllocationInput(event.target.value)) setNewSubcategoryDraft({ ...newSubcategoryDraft, allocation: event.target.value }); }} placeholder="0.00" /></td><td data-label="1st Cutoff Split">100% on save</td><td data-label="2nd Cutoff Split">₱0.00</td><td data-label="Split Mode">1st</td><td data-label="Actual Spent" className="budget-money-cell">—</td><td data-label="Remaining" className="budget-money-cell">—</td><td data-label="Status" hidden>—</td><td data-label="Actions" className="budget-category-actions" colSpan={2}><div className="budget-row-buttons"><button className="button secondary small" type="button" onClick={() => { setCreatingSubcategoryFor(null); setNewSubcategoryDraft({ name: "", allocation: "" }); }}>Cancel</button><button className="button primary small" type="button" disabled={invalid || addingSubcategory} aria-label="Add Subcategory" onClick={() => addSubcategoryToDraft(category)}>Add</button></div>{invalid && newSubcategoryDraft.name && <small className="budget-inline-error" role="alert">{createError}</small>}</td></tr>;
                         })()}
                       </Fragment>}
                     </Fragment>

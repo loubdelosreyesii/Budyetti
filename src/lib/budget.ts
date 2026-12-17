@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import type { Loan, LoanInstallment } from "@/lib/loans";
+import { cutoffForPaymentDay } from "./loans.ts";
 
 function loanActualForCategoryMonth(
   categoryId: string,
@@ -23,6 +24,7 @@ function loanActualForCategoryMonth(
 }
 
 export type IncomeSource = Database["public"]["Tables"]["budget_income_sources"]["Row"];
+export type OneTimeIncome = Database["public"]["Tables"]["budget_one_time_income"]["Row"];
 export type BudgetCategory = Database["public"]["Tables"]["budget_categories"]["Row"];
 export type BudgetSubcategory = Database["public"]["Tables"]["budget_subcategories"]["Row"];
 export type BudgetPlan = Database["public"]["Tables"]["budget_plans"]["Row"];
@@ -120,6 +122,28 @@ export function monthlyIncomeTotals(sources: IncomeSource[]) {
     .map(([currency, amount]) => ({ currency, amount }));
 }
 
+/** Money received once in `month` (YYYY-MM), such as a side job. It never repeats in another month. */
+export function oneTimeIncomeTotal(entries: OneTimeIncome[], month: string, currency: string) {
+  return roundMoney(entries
+    .filter((entry) => entry.currency === currency && entry.received_on.slice(0, 7) === month)
+    .reduce((total, entry) => total + Number(entry.amount), 0));
+}
+
+export function validateOneTimeIncome(
+  draft: { name: string; amount: string; receivedOn: string },
+  today: string,
+) {
+  if (!draft.name.trim()) return "Enter a name for this income.";
+  const amount = Number(draft.amount);
+  if (!/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(draft.amount.trim()) || amount <= 0) {
+    return "Enter an amount greater than zero, with up to two decimals.";
+  }
+  if (amount >= 1e12) return "Enter a smaller amount.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.receivedOn) || draft.receivedOn < "2000-01-01") return "Choose a valid date.";
+  if (draft.receivedOn > today) return "The date cannot be in the future. Add this income once you receive it.";
+  return "";
+}
+
 /** What is left of a source's monthly income after the loan payments made from it that month. */
 export function incomeSourceMonth(source: IncomeSource, installments: LoanInstallment[], month: string) {
   const monthlyAmount = monthlyIncomeAmount(Number(source.amount), source.frequency);
@@ -145,13 +169,19 @@ export function startingAmountTotals(sources: IncomeSource[]) {
     .map(([currency, amount]) => ({ currency, amount }));
 }
 
-/** Recurring income saved with each budget, oldest first, without starting or carried-forward amounts. */
-export function savedIncomeHistory(plans: BudgetPlan[], currency: string, limit = 6) {
+/** Recurring income saved with each budget plus that month's one-time income, oldest first, without starting or carried-forward amounts. */
+export function savedIncomeHistory(plans: BudgetPlan[], currency: string, oneTimeIncome: OneTimeIncome[] = [], limit = 6) {
   return plans
     .filter((plan) => plan.currency === currency)
     .sort((left, right) => left.plan_month.localeCompare(right.plan_month))
     .slice(-limit)
-    .map((plan) => ({ month: plan.plan_month.slice(0, 7), amount: roundMoney(Number(plan.recurring_income_snapshot)) }));
+    .map((plan) => {
+      const month = plan.plan_month.slice(0, 7);
+      return {
+        month,
+        amount: roundMoney(Number(plan.recurring_income_snapshot) + oneTimeIncomeTotal(oneTimeIncome, month, currency)),
+      };
+    });
 }
 
 export function projectedPlanIncome({
@@ -160,13 +190,16 @@ export function projectedPlanIncome({
   mode,
   plans,
   incomeSources,
+  oneTimeIncome: oneTimeEntries = [],
 }: {
   month: string;
   currency: string;
   mode: StartingAmountMode;
   plans: BudgetPlan[];
   incomeSources: IncomeSource[];
+  oneTimeIncome?: OneTimeIncome[];
 }) {
+  const oneTimeIncome = oneTimeIncomeTotal(oneTimeEntries, month, currency);
   const recurringIncome = totalMonthlyIncome(incomeSources, currency);
   const previousPlans = plans
     .filter((plan) => plan.currency === currency && plan.plan_month.slice(0, 7) < month)
@@ -194,7 +227,8 @@ export function projectedPlanIncome({
     recurringIncome,
     startingAmount,
     carryForward,
-    available: roundMoney(recurringIncome + startingAmount + carryForward),
+    oneTimeIncome,
+    available: roundMoney(recurringIncome + startingAmount + carryForward + oneTimeIncome),
   };
 }
 
@@ -309,7 +343,14 @@ export function cutoffIncomeTotals(
   income: number,
   sources: IncomeSource[],
   cutoffs: PaydayCutoff[],
+  /** One-time income already counted in `income`; each entry goes to the cutoff covering its date. */
+  oneTimeIncome: OneTimeIncome[] = [],
 ) {
+  const oneTimeTotals = { cutoff_1: 0, cutoff_2: 0 };
+  for (const entry of oneTimeIncome) {
+    const key = cutoffForPaymentDay(Number(entry.received_on.slice(8, 10)), cutoffs);
+    oneTimeTotals[key] = roundMoney(oneTimeTotals[key] + Number(entry.amount));
+  }
   const assigned = new Set(cutoffs.flatMap((cutoff) => cutoff.incomeSourceIds));
   const sourceTotals = new Map(
     cutoffs.map((cutoff) => [
@@ -331,8 +372,8 @@ export function cutoffIncomeTotals(
       0,
     ),
   );
-  const carriedOrOtherIncome = roundMoney(income - knownIncome);
-  const first = roundMoney((sourceTotals.get("cutoff_1") ?? 0) + unassigned / 2 + carriedOrOtherIncome / 2);
+  const carriedOrOtherIncome = roundMoney(income - knownIncome - oneTimeTotals.cutoff_1 - oneTimeTotals.cutoff_2);
+  const first = roundMoney((sourceTotals.get("cutoff_1") ?? 0) + unassigned / 2 + carriedOrOtherIncome / 2 + oneTimeTotals.cutoff_1);
   return {
     cutoff1: first,
     cutoff2: roundMoney(income - first),
@@ -759,6 +800,7 @@ export function calculateBudgetActuals({
   loans = [],
   loanInstallments = [],
   expenses = [],
+  oneTimeIncome = [],
   nearLimitPercentage = defaultNearLimitPercentage,
 }: {
   month: string;
@@ -773,6 +815,7 @@ export function calculateBudgetActuals({
   loans?: Loan[];
   loanInstallments?: LoanInstallment[];
   expenses?: BudgetExpense[];
+  oneTimeIncome?: OneTimeIncome[];
   nearLimitPercentage?: number;
 }) {
   const plan = plans.find((row) => row.plan_month.slice(0, 7) === month);
@@ -780,7 +823,9 @@ export function calculateBudgetActuals({
   const planAllocations = allocations.filter((row) => row.plan_id === plan?.id);
   const planIncomeSnapshots = incomeSnapshots.filter((row) => row.plan_id === plan?.id);
   const planCardAllocations = cardAllocations.filter((row) => row.plan_id === plan?.id);
-  const income = plan ? Number(plan.income_snapshot) : totalMonthlyIncome(incomeSources, planCurrency);
+  const income = plan
+    ? Number(plan.income_snapshot)
+    : roundMoney(totalMonthlyIncome(incomeSources, planCurrency) + oneTimeIncomeTotal(oneTimeIncome, month, planCurrency));
   const allocated = roundMoney(planAllocations.reduce((total, row) => total + Number(row.amount), 0));
   const groceryCartsInMonth = groceryCarts.filter(
     (cart) =>

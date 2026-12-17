@@ -195,6 +195,37 @@ export type Database = {
           deleted_at: string | null;
         }>
       >;
+      budget_one_time_income: Table<
+        {
+          id: string;
+          user_id: string;
+          name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          received_on: string;
+          notes: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          name: string;
+          income_type?: string;
+          amount: number;
+          currency: string;
+          received_on: string;
+          notes?: string;
+        },
+        Partial<{
+          name: string;
+          income_type: string;
+          amount: number;
+          currency: string;
+          received_on: string;
+          notes: string;
+        }>
+      >;
       budget_plans: Table<
         {
           id: string;
@@ -205,6 +236,7 @@ export type Database = {
           recurring_income_snapshot: number;
           starting_amount_snapshot: number;
           carry_forward_snapshot: number;
+          one_time_income_snapshot: number;
           unallocated_snapshot: number;
           starting_amount_mode: string;
           period_start_date: string;
@@ -231,6 +263,7 @@ export type Database = {
           recurring_income_snapshot?: number;
           starting_amount_snapshot?: number;
           carry_forward_snapshot?: number;
+          one_time_income_snapshot?: number;
           unallocated_snapshot?: number;
           starting_amount_mode?: string;
           period_start_date?: string;
@@ -254,6 +287,7 @@ export type Database = {
           recurring_income_snapshot: number;
           starting_amount_snapshot: number;
           carry_forward_snapshot: number;
+          one_time_income_snapshot: number;
           unallocated_snapshot: number;
           starting_amount_mode: string;
           period_start_date: string;

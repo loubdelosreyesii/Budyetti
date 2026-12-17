@@ -11,6 +11,9 @@ import {
   loanAllocationForCategory,
   loanActualForCategoryMonth,
   loanSummary,
+  installmentPayment,
+  paidInstallmentCount,
+  validateLoanDraft,
 } from "./loans.ts";
 import type { Loan, LoanInstallment } from "./loans.ts";
 
@@ -188,4 +191,31 @@ test("loan category stops when the lookup fails", async () => {
   const { client, methods } = categoryClient([], true);
   await assert.rejects(ensureLoanCategory(client, "user-1", "MG ZS Car Loan"), /lookup failed/);
   assert.ok(!methods.includes("POST"));
+});
+
+test("editing the paid count keeps, adds or removes installment payments", () => {
+  const row = (installment_number: number, paid: boolean) => ({
+    loan_id: "loan", installment_number, status: paid ? "PAID" : "SCHEDULED",
+    paid_date: paid ? `2026-0${installment_number}-20` : null, paid_income_source_id: paid ? "salary" : null,
+  }) as LoanInstallment;
+  const numbers = (rows: LoanInstallment[], count: number) => [1, 2, 3, 4, 5].map((installmentNumber) =>
+    installmentPayment({ installmentNumber, dueDate: `2026-0${installmentNumber}-15`, count, loanInstallments: rows })?.paid_date ?? null);
+
+  const outOfOrder = [row(1, true), row(2, false), row(3, true), row(4, false), row(5, false)];
+  assert.equal(paidInstallmentCount("loan", outOfOrder), 2);
+  assert.deepEqual(numbers(outOfOrder, 2), ["2026-01-20", null, "2026-03-20", null, null]);
+  assert.deepEqual(numbers(outOfOrder, 4), ["2026-01-20", "2026-02-15", "2026-03-20", "2026-04-15", null]);
+  assert.deepEqual(numbers(outOfOrder, 1), ["2026-01-20", null, null, null, null]);
+  assert.deepEqual(numbers(outOfOrder, 0), [null, null, null, null, null]);
+  assert.deepEqual(numbers([], 2), ["2026-01-15", "2026-02-15", null, null, null]);
+  assert.deepEqual(
+    installmentPayment({ installmentNumber: 1, dueDate: "2026-01-15", count: 4, loanInstallments: outOfOrder }),
+    { paid_date: "2026-01-20", paid_income_source_id: "salary" },
+  );
+});
+
+test("the paid count must be a whole number within the loan duration", () => {
+  const draft = { name: "Car", principalAmount: "1000", durationMonths: "12", startDate: "2026-01-15", paymentDay: "15", monthlyPayment: "100" };
+  for (const alreadyPaid of ["0", "12"]) assert.equal(validateLoanDraft({ ...draft, alreadyPaid }), "");
+  for (const alreadyPaid of ["", "-1", "1.5", "13"]) assert.match(validateLoanDraft({ ...draft, alreadyPaid }), /from 0 to 12/);
 });

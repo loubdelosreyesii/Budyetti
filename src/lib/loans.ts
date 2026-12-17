@@ -170,6 +170,36 @@ export function loanIdForInstallment(
   return installments.find((row) => row.id === installmentId)?.loan_id ?? "";
 }
 
+export function paidInstallmentCount(loanId: string, installments: LoanInstallment[]) {
+  return installments.filter((row) => row.loan_id === loanId && row.status === "PAID").length;
+}
+
+/**
+ * Payment details an installment keeps when its loan is saved, or null when it is unpaid.
+ * An unchanged count leaves recorded payments alone, even when they were made out of order.
+ * A changed count means installments 1 to `count` are paid.
+ */
+export function installmentPayment({
+  installmentNumber,
+  dueDate,
+  count,
+  loanInstallments,
+}: {
+  installmentNumber: number;
+  dueDate: string;
+  count: number;
+  /** The saved installments of this loan only. */
+  loanInstallments: LoanInstallment[];
+}) {
+  const recorded = loanInstallments.filter((row) => row.status === "PAID");
+  const saved = recorded.find((row) => row.installment_number === installmentNumber);
+  const isPaid = count === recorded.length ? Boolean(saved) : installmentNumber <= count;
+  if (!isPaid) return null;
+  return saved
+    ? { paid_date: saved.paid_date, paid_income_source_id: saved.paid_income_source_id }
+    : { paid_date: dueDate, paid_income_source_id: null };
+}
+
 export function validateLoanDraft({
   name,
   principalAmount,
@@ -177,6 +207,7 @@ export function validateLoanDraft({
   startDate,
   paymentDay,
   monthlyPayment,
+  alreadyPaid = "0",
 }: {
   name: string;
   principalAmount: string;
@@ -184,6 +215,7 @@ export function validateLoanDraft({
   startDate: string;
   paymentDay: string;
   monthlyPayment: string;
+  alreadyPaid?: string;
 }) {
   if (!name.trim()) return "Enter a loan name.";
   if (!principalAmount || !/^(?:\d+|\d*\.\d{1,2})$/.test(principalAmount) || Number(principalAmount) <= 0) {
@@ -198,6 +230,9 @@ export function validateLoanDraft({
   }
   if (!monthlyPayment || !/^(?:\d+|\d*\.\d{1,2})$/.test(monthlyPayment) || Number(monthlyPayment) <= 0) {
     return "Enter a monthly payment greater than zero.";
+  }
+  if (!/^\d+$/.test(alreadyPaid) || Number(alreadyPaid) > Number(durationMonths)) {
+    return `Enter how many installments are already paid, from 0 to ${Number(durationMonths)}.`;
   }
   return "";
 }

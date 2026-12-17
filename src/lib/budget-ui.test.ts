@@ -415,3 +415,14 @@ test("logging out asks for confirmation first", () => {
   assert.match(dashboard, /aria-labelledby="sign-out-title"/);
   assert.match(dashboard, /onClick=\{\(\) => void confirmLogOut\(\)\}/);
 });
+
+test("one-time income is private, refreshes open budgets, and stays apart from recurring sources", () => {
+  const migration = readFileSync("supabase/migrations/202612170002_one_time_income.sql", "utf8");
+  const dialog = readFileSync("src/components/one-time-income.tsx", "utf8");
+  assert.match(migration, /alter table public\.budget_one_time_income enable row level security/);
+  assert.match(migration, /after insert or update or delete on public\.budget_one_time_income/);
+  assert.match(migration, /new\.received_on > current_date \+ 1/);
+  assert.match(dialog, /from\("budget_one_time_income"\)\.insert/);
+  assert.match(dialog, /already assigned in your budget/);
+  assert.doesNotMatch(dialog, /budget_income_sources/);
+});

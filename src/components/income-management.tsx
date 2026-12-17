@@ -4,18 +4,21 @@ import { Archive, Check, PencilLine, Plus, Trash2, TrendingUp, X } from "lucide-
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { InteractiveDonut } from "@/components/budget-module";
+import { OneTimeIncomeDialog, OneTimeIncomeList } from "@/components/one-time-income";
 import {
   incomeFrequencies,
   incomeSourceMonth,
   incomeTypes,
   monthlyIncomeAmount,
   monthlyIncomeTotals,
+  oneTimeIncomeTotal,
   projectedPlanIncome,
   roundMoney,
   savedIncomeHistory,
   startingAmountTotals,
   totalMonthlyIncome,
   type IncomeSource,
+  type OneTimeIncome,
 } from "@/lib/budget";
 import { chartColors, money, monthName } from "@/lib/budget-format";
 import type { BudgetData } from "@/lib/use-budget-data";
@@ -98,6 +101,7 @@ export function IncomeManagement({
 }) {
   const [incomeDraft, setIncomeDraft] = useState<IncomeDraft>(createIncomeDraft());
   const [showIncomeForm, setShowIncomeForm] = useState(false);
+  const [oneTimeTarget, setOneTimeTarget] = useState<{ entry?: OneTimeIncome } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -134,7 +138,7 @@ export function IncomeManagement({
       color: otherSourcesColor,
     }] : []),
   ];
-  const history = savedIncomeHistory(data.plans, defaultCurrency);
+  const history = savedIncomeHistory(data.plans, defaultCurrency, data.oneTimeIncome);
   const historyMaximum = Math.max(...history.map((row) => row.amount), 1);
 
   const draftIncomeSource = {
@@ -161,7 +165,17 @@ export function IncomeManagement({
     incomeSources: incomeDraft.id
       ? data.incomeSources.map((source) => source.id === incomeDraft.id ? draftIncomeSource : source)
       : [...data.incomeSources, draftIncomeSource],
+    oneTimeIncome: data.oneTimeIncome,
   });
+
+  const oneTimeThisMonth = [...new Set(data.oneTimeIncome.map((entry) => entry.currency))].sort()
+    .map((currency) => ({ currency, amount: oneTimeIncomeTotal(data.oneTimeIncome, currentMonth, currency) }))
+    .filter((row) => row.amount > 0);
+
+  const kindSwitch = <div className="loan-segmented income-kind" role="group" aria-label="How often you receive this income">
+    <button type="button" className={oneTimeTarget ? "" : "active"} aria-pressed={!oneTimeTarget} onClick={() => { setOneTimeTarget(null); setShowIncomeForm(true); }}>Regular income</button>
+    <button type="button" className={oneTimeTarget ? "active" : ""} aria-pressed={Boolean(oneTimeTarget)} onClick={() => { closeIncomeForm(); setOneTimeTarget({}); }}>One-time</button>
+  </div>;
 
   function closeIncomeForm() {
     setError("");
@@ -248,6 +262,7 @@ export function IncomeManagement({
         <div className="loan-metric balance"><span>Recurring Monthly Income</span><strong>{currencyTotals(monthlyIncomeTotals(data.incomeSources), defaultCurrency)}</strong><small>From active sources</small></div>
         <div className="loan-metric obligation"><span>Active Sources</span><strong>{activeCount}</strong><small>{inactiveCount ? `${inactiveCount} inactive` : "None inactive"}</small></div>
         <div className="loan-metric paid"><span>Starting Amounts</span><strong>{currencyTotals(startingAmountTotals(data.incomeSources), defaultCurrency)}</strong><small>Added on top of recurring income</small></div>
+        <div className="loan-metric remaining"><span>One-time This Month</span><strong>{currencyTotals(oneTimeThisMonth, defaultCurrency)}</strong><small>Received in {monthName(currentMonth)}</small></div>
       </section>
 
       <section className="income-charts-grid" aria-label="Income charts">
@@ -259,7 +274,7 @@ export function IncomeManagement({
           </div> : <p className="budget-empty-copy">Add an active income source to see how your income is divided.</p>}
         </section>
         <section className="panel budget-section">
-          <div className="panel-heading"><div><div className="section-title"><TrendingUp size={18} /><h2>Monthly income history</h2></div><p>Recurring income saved with each budget · {defaultCurrency}</p></div></div>
+          <div className="panel-heading"><div><div className="section-title"><TrendingUp size={18} /><h2>Monthly income history</h2></div><p>Recurring and one-time income for each budget · {defaultCurrency}</p></div></div>
           {history.length ? <ol className="income-history">{history.map((row) => <li key={row.month} tabIndex={0} aria-label={`${monthName(row.month)}: ${money(row.amount, defaultCurrency)}`}>
             <div className="income-history-plot"><strong>{compactMoney(row.amount, defaultCurrency)}</strong><i style={{ height: `${row.amount / historyMaximum * 100}%` }} /></div>
             <span>{shortMonth(row.month)}</span>
@@ -277,13 +292,22 @@ export function IncomeManagement({
             </article>)}</div> : <p className="budget-empty-copy">Add income sources to calculate monthly income.</p>}
       </section>
 
+      <OneTimeIncomeList
+        entries={data.oneTimeIncome}
+        currentMonth={currentMonth}
+        disabled={previewMode}
+        onEdit={(entry) => { setError(""); setOneTimeTarget({ entry }); }}
+        onDeleted={async (message) => { await onRefresh(); setNotice(message); }}
+      />
+
       {selectedPlan && <section className="panel budget-section">
         <div className="panel-heading"><div><div className="section-title"><Archive size={18} /><h2>Saved income snapshot</h2></div><p>Saved with your {monthName(currentMonth)} budget · {selectedPlan.currency}</p></div></div>
-        <div className="budget-income-snapshot">{snapshotRows.map((source, index) => <span key={`${source.source_name}-${index}`}>{source.source_name}<b>{money(Number(source.monthly_amount), selectedPlan.currency)}</b></span>)}<span>Starting amounts<b>{money(Number(selectedPlan.starting_amount_snapshot), selectedPlan.currency)}</b></span><span>Carried forward<b>{money(Number(selectedPlan.carry_forward_snapshot), selectedPlan.currency)}</b></span></div>
+        <div className="budget-income-snapshot">{snapshotRows.map((source, index) => <span key={`${source.source_name}-${index}`}>{source.source_name}<b>{money(Number(source.monthly_amount), selectedPlan.currency)}</b></span>)}<span>Starting amounts<b>{money(Number(selectedPlan.starting_amount_snapshot), selectedPlan.currency)}</b></span>{Number(selectedPlan.one_time_income_snapshot) > 0 && <span>One-time income<b>{money(Number(selectedPlan.one_time_income_snapshot), selectedPlan.currency)}</b></span>}<span>Carried forward<b>{money(Number(selectedPlan.carry_forward_snapshot), selectedPlan.currency)}</b></span></div>
       </section>}
 
       {showIncomeForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeIncomeForm(); }}><section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-income-title">
         <div className="modal-heading"><div><h2 id="budget-income-title">{incomeDraft.id ? "Edit income source" : "Add income source"}</h2><p>{incomeDraft.id ? `This source is saved in ${incomeDraft.currency}.` : `New sources use your workspace default currency (${defaultCurrency}).`}</p></div><button className="icon-button" onClick={closeIncomeForm} aria-label="Close"><X size={18} /></button></div>
+        {!incomeDraft.id && kindSwitch}
         {error && <div className="budget-error" role="alert">{error}</div>}
         <form className="form-stack" onSubmit={(event) => void saveIncome(event)}>
           <label className="form-field">Income name<input required maxLength={100} value={incomeDraft.name} onChange={(event) => setIncomeDraft({ ...incomeDraft, name: event.target.value })} placeholder="Primary salary" /></label>
@@ -297,5 +321,15 @@ export function IncomeManagement({
           <div className="modal-actions"><button type="button" className="button secondary" onClick={closeIncomeForm}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save income"}</button></div>
         </form>
       </section></div>}
+      {oneTimeTarget && <OneTimeIncomeDialog
+        key={oneTimeTarget.entry?.id ?? "new"}
+        entry={oneTimeTarget.entry}
+        kindSwitch={oneTimeTarget.entry ? null : kindSwitch}
+        data={data}
+        currentMonth={currentMonth}
+        defaultCurrency={defaultCurrency}
+        onClose={() => setOneTimeTarget(null)}
+        onSaved={async (message) => { setOneTimeTarget(null); await onRefresh(); setNotice(message); }}
+      />}
     </div>;
 }

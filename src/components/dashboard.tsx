@@ -210,6 +210,7 @@ export function Dashboard({
   const budget = useBudgetData(previewMode);
   const budgetData = useMemo(() => ({
     incomeSources: budget.incomeSources,
+    oneTimeIncome: budget.oneTimeIncome,
     categories: budget.categories,
     plans: budget.plans,
     incomeSnapshots: budget.incomeSnapshots,
@@ -235,6 +236,7 @@ export function Dashboard({
     budget.loans,
     budget.incomeSnapshots,
     budget.incomeSources,
+    budget.oneTimeIncome,
     budget.plans,
   ]);
   const currentBudget = useMemo(

@@ -24,6 +24,8 @@ import {
   installmentDisplayStatus,
   installmentForMonth,
   loanMonthTotals,
+  installmentPayment,
+  paidInstallmentCount,
   loanSummary,
   validateLoanDraft,
   type Loan,
@@ -49,7 +51,7 @@ type LoanDraft = {
   status: Loan["status"];
 };
 
-function createDraft(currentDate: string, loan?: Loan): LoanDraft {
+function createDraft(currentDate: string, loan?: Loan, paidCount = 0): LoanDraft {
   return loan
     ? {
         id: loan.id,
@@ -63,7 +65,7 @@ function createDraft(currentDate: string, loan?: Loan): LoanDraft {
         linkedCategoryId: loan.linked_budget_category_id ?? "",
         autoCreateCategory: false,
         autoSyncBudget: loan.auto_sync_budget,
-        alreadyPaid: "0",
+        alreadyPaid: String(paidCount),
         status: loan.status,
       }
     : {
@@ -211,8 +213,14 @@ export function LoanManagement({
       (linkedCategory?.name.toLocaleLowerCase().includes(query) ?? false);
   });
 
+  const draftInstallments = draft.id ? data.loanInstallments.filter((row) => row.loan_id === draft.id) : [];
+  const draftPaidCount = Number(draft.alreadyPaid);
+  const paymentsToUndo = draft.alreadyPaid === "" || draftPaidCount === paidInstallmentCount(draft.id, draftInstallments)
+    ? 0
+    : draftInstallments.filter((row) => row.status === "PAID" && row.installment_number > draftPaidCount).length;
+
   function openForm(loan?: Loan) {
-    const nextDraft = createDraft(currentDate, loan);
+    const nextDraft = createDraft(currentDate, loan, loan ? paidInstallmentCount(loan.id, data.loanInstallments) : 0);
     // Deleted categories are not loaded, so a link to one is shown and saved as "Not linked".
     if (!data.categories.some((category) => category.id === nextDraft.linkedCategoryId)) nextDraft.linkedCategoryId = "";
     setDraft(nextDraft);
@@ -237,6 +245,7 @@ export function LoanManagement({
       startDate: draft.startDate,
       paymentDay: draft.paymentDayOfMonth,
       monthlyPayment: draft.monthlyPayment,
+      alreadyPaid: draft.alreadyPaid,
     });
     if (validationError) {
       setError(validationError);
@@ -307,13 +316,6 @@ export function LoanManagement({
 
     const savedLoan = result.data;
     const existingRows = data.loanInstallments.filter((row) => row.loan_id === savedLoan.id);
-    const paidByNumber = new Map(existingRows
-      .filter((row) => row.status === "PAID")
-      .map((row) => [row.installment_number, row]));
-    const importedPaid = Math.max(0, Math.min(
-      Number(draft.alreadyPaid) || 0,
-      Number(draft.durationMonths),
-    ));
     const schedule = generateLoanSchedule({
       principalAmount: payload.principal_amount,
       interestRatePa: payload.interest_rate_pa,
@@ -322,13 +324,18 @@ export function LoanManagement({
       paymentDayOfMonth: payload.payment_day_of_month,
       monthlyPayment: payload.monthly_amortization,
     }).map((row) => {
-      const paid = paidByNumber.get(row.installment_number) ??
-        (row.installment_number <= importedPaid ? { paid_date: row.due_date } : null);
+      const paid = installmentPayment({
+        installmentNumber: row.installment_number,
+        dueDate: row.due_date,
+        count: Number(draft.alreadyPaid),
+        loanInstallments: existingRows,
+      });
       return {
         ...row,
         loan_id: savedLoan.id,
         status: paid ? "PAID" as const : "SCHEDULED" as const,
         paid_date: paid?.paid_date ?? null,
+        paid_income_source_id: paid?.paid_income_source_id ?? null,
         synced_to_budget: true,
       };
     });
@@ -574,7 +581,9 @@ export function LoanManagement({
             <label className="form-field">Payment Day of Month<input required type="number" min="1" max="31" value={draft.paymentDayOfMonth} onChange={(event) => setDraft({ ...draft, paymentDayOfMonth: event.target.value })} /></label>
             <label className="form-field">Monthly Amortization ({currency})<input required type="number" min="0.01" step="0.01" value={draft.monthlyPayment} onChange={(event) => setDraft({ ...draft, monthlyPayment: event.target.value })} /><small>Auto-calculated and editable.</small></label>
           </div>
-          {!draft.id && <label className="form-field">Installments already paid<input type="number" min="0" max={draft.durationMonths} step="1" value={draft.alreadyPaid} onChange={(event) => setDraft({ ...draft, alreadyPaid: event.target.value })} /><small>Use this for an existing loan imported mid-term.</small></label>}
+          <label className="form-field">Installments already paid<input required type="number" min="0" max={draft.durationMonths} step="1" value={draft.alreadyPaid} onChange={(event) => setDraft({ ...draft, alreadyPaid: event.target.value })} /><small role="status">{paymentsToUndo > 0
+            ? `${draftPaidCount ? `Installments after #${draftPaidCount}` : "All installments"} will go back to unpaid, and their payment dates will be removed.`
+            : draft.id ? "Change this to correct how many installments are paid." : "Use this for an existing loan imported mid-term."}</small></label>
           <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoCreateCategory} onChange={(event) => setDraft({ ...draft, autoCreateCategory: event.target.checked, linkedCategoryId: event.target.checked ? "" : draft.linkedCategoryId })} /> Auto-create a Budget Plan category</label>
           {!draft.autoCreateCategory && <label className="form-field">Linked Budget Category<select value={draft.linkedCategoryId} onChange={(event) => setDraft({ ...draft, linkedCategoryId: event.target.value })}><option value="">Not linked</option>{data.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
           <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoSyncBudget} onChange={(event) => setDraft({ ...draft, autoSyncBudget: event.target.checked })} /> Automatically sync monthly installment to Budget Plan allocation</label>
