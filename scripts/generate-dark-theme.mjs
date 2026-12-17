@@ -212,12 +212,16 @@ function containerFor(rule, out) {
   return target;
 }
 
+// Credit card artwork is dark with white text in both themes, so its colours are not converted.
+const CARD_ARTWORK = /^\.card-visual(?:\.[\w-]+)?(?:::(?:before|after))?$/;
+
 function mirrorRule(rule, out) {
   const skipped = inSkippedAtRule(rule);
   if (skipped) {
     rule.walkDecls((d) => { if (COLOR_TOKEN.test(d.value)) warnings.push(`colour inside @${skipped.name} kept as is: ${d.toString()}`); COLOR_TOKEN.lastIndex = 0; });
     return;
   }
+  const keepColors = rule.selectors.every((selector) => CARD_ARTWORK.test(selector));
   const decls = [];
   rule.each((d) => {
     if (d.type !== "decl") return;
@@ -233,7 +237,7 @@ function mirrorRule(rule, out) {
     }
     const kind = propKind(d.prop);
     if (!kind) return;
-    decls.push(postcss.decl({ prop: d.prop, value: convertValue(d.value, kind), important: d.important }));
+    decls.push(postcss.decl({ prop: d.prop, value: convertValue(d.value, keepColors ? "keep" : kind), important: d.important }));
   });
   if (!decls.length) return;
   const target = containerFor(rule, out);

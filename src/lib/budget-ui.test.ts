@@ -57,7 +57,8 @@ test("category budget exposes accessible table and expandable card controls", ()
   assert.match(component, /additionalChildAllocations: category\.system_key === "credit_cards"\s+\? activeCards\.map/);
   assert.match(component, /additionalChildActualAllocations: \[\.\.\.syncedCardActuals, direct\]/);
   assert.match(component, /Edit subcategory amounts to update the \{category\.name\} totals\./);
-  assert.match(component, /aria-label=\{`Edit \$\{subcategory\.name\} allocation`\}/);
+  assert.match(component, /<AllocationInput currency=\{actuals\.currency\} aria-label=\{`Edit \$\{subcategory\.name\} allocation`\}/);
+  assert.match(component, /className="budget-amount-display" aria-hidden="true">\{money\(Number\(value\), currency\)\}/);
   assert.match(component, /setSubcategoryDraftState\(\{\s*month: selectedMonth,\s*values: subcategoryDrafts\.map/);
   assert.match(component, /role="alert"/);
   assert.match(component, /role="alertdialog"/);
@@ -425,4 +426,15 @@ test("one-time income is private, refreshes open budgets, and stays apart from r
   assert.match(dialog, /from\("budget_one_time_income"\)\.insert/);
   assert.match(dialog, /already assigned in your budget/);
   assert.doesNotMatch(dialog, /budget_income_sources/);
+});
+
+test("credit card artwork keeps its dark gradients in dark mode", () => {
+  const light = readFileSync("src/app/app.css", "utf8");
+  const dark = readFileSync("src/app/app-dark.css", "utf8");
+  for (const network of ["mastercard", "american-express"]) {
+    const gradient = new RegExp(`\\.card-visual\\.${network} \\{ background: (linear-gradient\\([^)]*\\))`);
+    const expected = light.match(gradient)?.[1];
+    assert.ok(expected);
+    assert.equal(dark.match(gradient)?.[1], expected);
+  }
 });

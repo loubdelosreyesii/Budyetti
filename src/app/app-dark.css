@@ -117,11 +117,11 @@
 :root.dark .search-field:focus-within { border-color: #00d492; box-shadow: 0 0 0 3px rgba(11,110,79,0.08); }
 :root.dark .search-field input { border: 0; outline: 0; background: transparent; color: var(--ink); }
 :root.dark .managed-card { border: 1px solid #212b40; background: #0e172b; }
-:root.dark .card-visual { background: linear-gradient(128deg,#0b5b42,#0b5b42); color: white; }
-:root.dark .card-visual::before, :root.dark .card-visual::after { border: 1px solid rgba(30,40,61,0.13); }
+:root.dark .card-visual { background: linear-gradient(128deg,#095a41,#095a41); color: white; }
+:root.dark .card-visual::before, :root.dark .card-visual::after { border: 1px solid rgba(255,255,255,.13); }
 :root.dark .card-visual small { color: rgba(255,255,255,.78); }
-:root.dark .card-visual.mastercard { background: linear-gradient(128deg,#b7a187,#ccdaf6); }
-:root.dark .card-visual.american-express { background: linear-gradient(128deg,#2c6785,#98b5cb); }
+:root.dark .card-visual.mastercard { background: linear-gradient(128deg,#51412d,#1b263a); }
+:root.dark .card-visual.american-express { background: linear-gradient(128deg,#2c6785,#173d57); }
 :root.dark .managed-card-details span { color: #788aa2; }
 :root.dark .managed-card-details strong { color: #b7cae6; }
 :root.dark .managed-card-footer { border-top: 1px solid #1e283d; color: #879ab4; }
@@ -645,6 +645,9 @@
 :root.dark .budget-subcategory-name small { color: #7789a2; }
 :root.dark .budget-subcategory-name-input input, :root.dark .budget-subcategory-row .budget-money-cell input { border: 1px solid #222c41; outline: none; background: #0e172b; color: #bfd2ef; }
 :root.dark .budget-subcategory-name-input input:focus, :root.dark .budget-subcategory-row .budget-money-cell input:focus { border-color: #00d492; box-shadow: 0 0 0 2px rgba(11,110,79,0.09); }
+:root.dark .budget-amount-input.has-value input:not(:focus) { -webkit-text-fill-color: transparent; }
+:root.dark .budget-amount-display { color: #bfd2ef; }
+:root.dark .budget-amount-input input:disabled + .budget-amount-display { color: #7f91ab; }
 :root.dark .budget-subcategory-row.editing > td { background: #0c1529; }
 :root.dark .budget-inline-error { color: #ff938a; }
 :root.dark .budget-validation-row { border-top: 1px solid #1e283d; color: #879ab4; }
