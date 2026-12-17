@@ -439,3 +439,14 @@ test("credit card artwork keeps its dark gradients in dark mode", () => {
     assert.equal(dark.match(gradient)?.[1], expected);
   }
 });
+
+test("income summary cards keep their two-by-two order", () => {
+  const labels = [...incomeManagement.matchAll(/className="loan-metric [a-z]+"><span>([^<]+)<\/span>/g)].map((match) => match[1]);
+  assert.deepEqual(labels, ["Active Sources", "Recurring Monthly Income", "Starting Amounts", "One-time Income"]);
+});
+
+test("income form offers a starting amount only for sources saved with one", () => {
+  assert.match(incomeManagement, /source\.id === incomeDraft\.id && source\.starting_amount_enabled/);
+  assert.match(incomeManagement, /\{hasSavedStartingAmount && <label className="budget-active-toggle">/);
+  assert.match(incomeManagement, /\{hasSavedStartingAmount && incomeDraft\.starting_amount_enabled && <label/);
+});

@@ -247,6 +247,9 @@ export function IncomeManagement({
     }
   }
 
+  // No longer offered for new sources; kept so a saved starting amount can still be changed or turned off.
+  const hasSavedStartingAmount = data.incomeSources.some((source) => source.id === incomeDraft.id && source.starting_amount_enabled);
+
   return <div className="page-content budget-content income-management">
       <div className="page-heading income-heading">
         <div><h1>Income</h1><p>Manage the income that funds your monthly budget.</p></div>
@@ -259,10 +262,10 @@ export function IncomeManagement({
       {notice && !error && <div className="toast" role="status"><Check size={16} /><span>{notice}</span><button type="button" onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={14} /></button></div>}
 
       <section className="loan-metric-grid income-metric-grid" aria-label="Income summary">
-        <div className="loan-metric balance"><span>Recurring Monthly Income</span><strong>{currencyTotals(monthlyIncomeTotals(data.incomeSources), defaultCurrency)}</strong><small>From active sources</small></div>
         <div className="loan-metric obligation"><span>Active Sources</span><strong>{activeCount}</strong><small>{inactiveCount ? `${inactiveCount} inactive` : "None inactive"}</small></div>
+        <div className="loan-metric balance"><span>Recurring Monthly Income</span><strong>{currencyTotals(monthlyIncomeTotals(data.incomeSources), defaultCurrency)}</strong><small>From active sources</small></div>
         <div className="loan-metric paid"><span>Starting Amounts</span><strong>{currencyTotals(startingAmountTotals(data.incomeSources), defaultCurrency)}</strong><small>Added on top of recurring income</small></div>
-        <div className="loan-metric remaining"><span>One-time This Month</span><strong>{currencyTotals(oneTimeThisMonth, defaultCurrency)}</strong><small>Received in {monthName(currentMonth)}</small></div>
+        <div className="loan-metric remaining"><span>One-time Income</span><strong>{currencyTotals(oneTimeThisMonth, defaultCurrency)}</strong><small>Received in {monthName(currentMonth)}</small></div>
       </section>
 
       <section className="income-charts-grid" aria-label="Income charts">
@@ -313,8 +316,8 @@ export function IncomeManagement({
           <label className="form-field">Income name<input required maxLength={100} value={incomeDraft.name} onChange={(event) => setIncomeDraft({ ...incomeDraft, name: event.target.value })} placeholder="Primary salary" /></label>
           <div className="form-grid"><label className="form-field">Income type<select value={incomeDraft.income_type} onChange={(event) => setIncomeDraft({ ...incomeDraft, income_type: event.target.value })}>{incomeTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="form-field">Frequency<select value={incomeDraft.frequency} onChange={(event) => setIncomeDraft({ ...incomeDraft, frequency: event.target.value })}>{incomeFrequencies.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
           <label className="form-field">Amount ({incomeDraft.currency})<input required type="number" min="0.01" step="0.01" value={incomeDraft.amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, amount: event.target.value })} /></label>
-          <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.starting_amount_enabled} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount_enabled: event.target.checked, starting_amount_month: event.target.checked ? `${currentMonth}-01` : incomeDraft.starting_amount_month })} /> Include a starting budget amount</label>
-          {incomeDraft.starting_amount_enabled && <label className="form-field">Starting budget amount ({incomeDraft.currency})<input required type="number" min="0" step="0.01" value={incomeDraft.starting_amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount: event.target.value, starting_amount_month: `${currentMonth}-01` })} /><small>Available from {monthName(currentMonth)}. Carry-forward adds it once; monthly reset adds it each month.</small></label>}
+          {hasSavedStartingAmount && <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.starting_amount_enabled} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount_enabled: event.target.checked, starting_amount_month: event.target.checked ? `${currentMonth}-01` : incomeDraft.starting_amount_month })} /> Include a starting budget amount</label>}
+          {hasSavedStartingAmount && incomeDraft.starting_amount_enabled && <label className="form-field">Starting budget amount ({incomeDraft.currency})<input required type="number" min="0" step="0.01" value={incomeDraft.starting_amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount: event.target.value, starting_amount_month: `${currentMonth}-01` })} /><small>Available from {monthName(currentMonth)}. Carry-forward adds it once; monthly reset adds it each month.</small></label>}
           <div className="budget-income-projection"><span>Recurring monthly amount</span><strong>{money(monthlyIncomeAmount(Number(incomeDraft.amount) || 0, incomeDraft.frequency), incomeDraft.currency)}</strong><span>Projected available funds · {monthName(currentMonth)}</span><strong>{money(incomeDraftProjection.available, planCurrency)}</strong></div>
           <label className="form-field">Notes<input maxLength={500} value={incomeDraft.notes} onChange={(event) => setIncomeDraft({ ...incomeDraft, notes: event.target.value })} /></label>
           <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.active} onChange={(event) => setIncomeDraft({ ...incomeDraft, active: event.target.checked })} /> Active income source</label>

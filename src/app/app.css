@@ -1574,7 +1574,8 @@
     .budget-tab-bar > button { min-height: 44px; }
     .loan-heading,.income-heading { align-items: flex-start; }
     .loan-heading > .button,.income-heading > .button { min-height: 44px; }
-    .income-metric-grid,.income-charts-grid { grid-template-columns: minmax(0,1fr); }
+    .income-charts-grid { grid-template-columns: minmax(0,1fr); }
+    .income-metric-grid .loan-metric { grid-row: span 3; grid-template-rows: subgrid; }
     .income-distribution { grid-template-columns: minmax(0,1fr); gap: 10px; }
     .loan-summary-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
     .loan-toolbar { align-items: stretch; }
@@ -1746,6 +1747,8 @@
     .budget-month-control { width: 100%; }
     .budget-month-control input { width: 100%; }
     .budget-summary-grid { gap: 10px; }
+    .income-metric-grid .loan-metric { padding: 12px; }
+    .income-metric-grid .loan-metric > strong { font-size: 18px; }
     .budget-metric { min-height: 104px; padding: 16px; }
     .budget-metric-label { font-size: 13px; }
     .budget-metric > strong { font-size: 20px; }
