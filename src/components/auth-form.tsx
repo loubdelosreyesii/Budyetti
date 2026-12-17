@@ -5,14 +5,17 @@ import { ArrowLeft, ArrowRight, CheckCircle2, LockKeyhole, Mail, Ticket } from "
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { BrandMark } from "@/components/brand-mark";
+import { peso, savePendingPlan, schedules, splits, type SignupPlan } from "@/lib/signup-plan";
 
 type AuthFormProps = {
   initialError?: string;
+  initialMode?: "sign-in" | "sign-up";
+  plan?: SignupPlan | null;
 };
 
-export function AuthForm({ initialError }: AuthFormProps) {
+export function AuthForm({ initialError, initialMode = "sign-in", plan }: AuthFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [mode, setMode] = useState<"sign-in" | "sign-up">(initialMode);
   const [email, setEmail] = useState("");
   const [passwordEntered, setPasswordEntered] = useState(false);
   const [passwordValid, setPasswordValid] = useState(false);
@@ -90,6 +93,7 @@ export function AuthForm({ initialError }: AuthFormProps) {
         });
         if (authError) throw authError;
         if (!data.session) throw new Error("Account created, but email confirmation is still enabled. Disable it in Supabase Auth settings.");
+        if (plan) savePendingPlan(plan);
       } else {
         const { data, error: authError } = await supabase.auth.signInWithPassword({
           email: emailValue,
@@ -156,6 +160,7 @@ export function AuthForm({ initialError }: AuthFormProps) {
           <h1>{mode === "sign-in" ? "Welcome back" : "Create your account"}</h1>
           <p>{mode === "sign-in" ? "Manage your credit cards and statements in one secure place." : "A private place to manage your credit card dues."}</p>
         </div>
+        {plan && mode === "sign-up" && <p className="feedback success" style={{ marginBottom: 12 }}>Your {peso(plan.income)} plan ({schedules[plan.schedule].label} paydays, {splits[plan.split].label} split) will be filled in when you create your first budget on this device.</p>}
         <form ref={formRef} onSubmit={submit} className="form-stack">
           <label>Email address
             <span className="input-icon"><Mail size={17} /><input name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></span>

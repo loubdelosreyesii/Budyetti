@@ -1,6 +1,7 @@
 import { roundMoney } from "@/lib/budget";
 
-export const chartColors = ["#006bd6", "#bf4800", "#248a3d", "#8944ab", "#4f52bd", "#ce6d72", "#24a69a"];
+// Ordered so neighbouring slices stay distinguishable with colour-vision deficiencies.
+export const chartColors = ["#1f8a66", "#d97706", "#2563eb", "#db2777", "#65a30d", "#9333ea", "#0891b2"];
 
 export function money(amount: number, currency: string) {
   const safeAmount = Number.isFinite(amount) ? roundMoney(Object.is(amount, -0) ? 0 : amount) : 0;

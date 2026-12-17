@@ -69,7 +69,7 @@ test("category budget exposes accessible table and expandable card controls", ()
 test("budget category feedback distinguishes completion and keeps cutoff summary sticky", () => {
   assert.match(styles, /\.budget-cutoff-overview \{ position: sticky; top: 58px; z-index: 7;/);
   assert.match(styles, /\.budget-category-cell\.expandable \{ cursor: pointer; touch-action: manipulation;/);
-  assert.match(styles, /\.budget-status\.limit-reached \{ background: #e8f2ff; color: #245b9e;/);
+  assert.match(styles, /\.budget-status\.limit-reached \{ background: #d6dbe3; color: #314158;/);
   assert.match(component, /if \(!expandable\) return;/);
   assert.match(component, /toggleCategoryExpansion\(category\.id\)/);
 });
@@ -401,12 +401,18 @@ test("loans live on their own /loans page while Budget keeps the synced loan all
   assert.match(loanManagement, /className=\{`loan-status-toggle \$\{paid \? "paid" : "scheduled"\}`\}/);
   assert.match(loanManagement, /View entire \$\{selectedLoan\.duration_months\}-month schedule/);
   assert.match(loanManagement, /Automatically sync monthly installment/);
-  assert.match(styles, /\.loan-metric\.balance \{ border-color: #dbeafe; background: #eff6ff; \}/);
-  assert.match(styles, /\.loan-metric\.remaining > strong \{ color: #b45309; \}/);
+  assert.match(styles, /\.loan-metric\.balance \{ border-color: #d6dbe3; background: #eaeef2; \}/);
+  assert.match(styles, /\.loan-metric\.remaining > strong \{ color: #9a4a0c; \}/);
   assert.match(styles, /\.mobile-nav \{[^}]*grid-auto-flow: column;/);
   assert.match(loanMigration, /create table public\.loans/);
   assert.match(loanMigration, /create table public\.loan_installments/);
   assert.match(loanMigration, /loans_sync_budget_allocations/);
   assert.match(loanMigration, /enable row level security/);
   assert.match(component, /aria-label=\{comparisonRows\.map/);
+});
+
+test("logging out asks for confirmation first", () => {
+  assert.doesNotMatch(dashboard, /onClick=\{signOut\}|: signOut\}/);
+  assert.match(dashboard, /aria-labelledby="sign-out-title"/);
+  assert.match(dashboard, /onClick=\{\(\) => void confirmLogOut\(\)\}/);
 });

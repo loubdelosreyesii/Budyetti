@@ -203,6 +203,8 @@ export function Dashboard({
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [savingStatement, setSavingStatement] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const importRun = useRef(0);
   const budget = useBudgetData(previewMode);
@@ -699,18 +701,37 @@ export function Dashboard({
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
         setError("Sign out is unavailable because Supabase is not configured.");
-        return;
+        return false;
       }
       const { error: signOutError } = await supabase.auth.signOut();
       if (signOutError) {
         setError("We couldn't sign you out. Check your connection and try again.");
-        return;
+        return false;
       }
       window.location.replace("/auth");
+      return true;
     } catch {
       setError("We couldn't sign you out. Check your connection and try again.");
+      return false;
     }
   }
+
+  async function confirmLogOut() {
+    setSigningOut(true);
+    // On success the dialog stays up until the sign-in page replaces this one.
+    if (await signOut()) return;
+    setSigningOut(false);
+    setConfirmSignOut(false);
+  }
+
+  useEffect(() => {
+    if (!confirmSignOut || signingOut) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setConfirmSignOut(false);
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [confirmSignOut, signingOut]);
 
   function beginEdit(card: Card) {
     setEditingCard(card);
@@ -755,7 +776,7 @@ export function Dashboard({
           <ShieldCheck size={19} />
           <div><strong>Private by design</strong><p>Only confirmed details are saved. Statement files are processed locally.</p></div>
         </div>
-        <button className="profile-button" onClick={previewMode ? () => router.push("/auth") : signOut}>
+        <button className="profile-button" onClick={previewMode ? () => router.push("/auth") : () => setConfirmSignOut(true)}>
           <span className="avatar">{userEmail ? userEmail.slice(0, 1).toUpperCase() : "B"}</span>
           <span className="profile-copy"><strong>{userEmail || "Your account"}</strong><small>{previewMode ? "Preview workspace" : "Private workspace"}</small></span>
           {previewMode ? <ChevronRight size={16} /> : <LogOut size={16} />}
@@ -770,7 +791,7 @@ export function Dashboard({
             <span className="private-pill"><span /> Private workspace</span>
             <ThemeToggle />
             <button className="icon-button" aria-label="Help" title="Help"><CircleHelp size={18} /></button>
-            {!previewMode && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={signOut}><LogOut size={18} /></button>}
+            {!previewMode && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => setConfirmSignOut(true)}><LogOut size={18} /></button>}
           </div>
         </header>
 
@@ -1060,6 +1081,11 @@ export function Dashboard({
         {deleteMode === "permanent" && <label className="form-field confirm-name">Type <strong>{deleteTarget.name}</strong> to confirm<input value={typedCardName} onChange={(event) => setTypedCardName(event.target.value)} autoComplete="off" /></label>}
         <div className="modal-actions"><button className="button secondary" onClick={() => setDeleteTarget(null)}>Cancel</button><button className={`button ${deleteMode === "permanent" ? "danger-button" : "primary"}`} onClick={deleteCard} disabled={deleteMode === "permanent" && typedCardName !== deleteTarget.name}>{deleteMode === "permanent" ? "Delete permanently" : "Move to Recently deleted"}</button></div>
       </section></div>}
+
+      {confirmSignOut && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setConfirmSignOut(false); }}><section className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title">
+        <div className="modal-heading"><div><h2 id="sign-out-title">Log out?</h2><p>You’ll need to sign in again to see your workspace.</p></div><button className="icon-button" onClick={() => setConfirmSignOut(false)} disabled={signingOut} aria-label="Close"><X size={18} /></button></div>
+        <div className="modal-actions"><button className="button secondary" autoFocus onClick={() => setConfirmSignOut(false)} disabled={signingOut}>Cancel</button><button className="button primary" onClick={() => void confirmLogOut()} disabled={signingOut}>{signingOut ? "Logging out…" : "Log out"}</button></div>
+      </section></div>}
     </div>
   );
 }
@@ -1155,10 +1181,10 @@ function TrendChart({ label, series, currency }: { label: string; series: Series
     return `${x},${y}`;
   }).join(" ");
   return <div className="trend-chart"><h3>{label}{currency && <span> ({currency})</span>}</h3><div className="chart-area">
-    <div className="chart-gridlines"><i /><i /><i /></div><svg viewBox="0 0 100 64" preserveAspectRatio="none" role="img" aria-label={`${label} historical trend`}><polyline points={points} fill="none" stroke="#07884a" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />{series.map((point, index) => {
+    <div className="chart-gridlines"><i /><i /><i /></div><svg viewBox="0 0 100 64" preserveAspectRatio="none" role="img" aria-label={`${label} historical trend`}><polyline points={points} fill="none" stroke="#1f8a66" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />{series.map((point, index) => {
       const x = series.length === 1 ? 50 : 8 + (index / (series.length - 1)) * 84;
       const y = 55 - (point.value / max) * 42;
-      return <circle key={point.month} cx={x} cy={y} r="1.6" fill="#006bd6"><title>{monthLabel(point.month)}: {currency ? money(point.value, currency) : point.value}</title></circle>;
+      return <circle key={point.month} cx={x} cy={y} r="1.6" fill="#1f8a66"><title>{monthLabel(point.month)}: {currency ? money(point.value, currency) : point.value}</title></circle>;
     })}</svg></div><div className="chart-months">{series.map((point) => <span key={point.month}>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(`${point.month}-01T00:00:00`))}</span>)}</div>
   </div>;
 }

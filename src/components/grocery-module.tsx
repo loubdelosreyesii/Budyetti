@@ -1583,7 +1583,7 @@ function CartTrendChart({ carts, items }: { carts: Cart[]; items: Item[] }) {
   });
   const maximum = Math.max(...points.map((point) => point.total), 1);
   const coords = points.map(({ total, x }) => `${x},${57 - (total / maximum) * 44}`).join(" ");
-  return <div className="grocery-trend"><div className="grocery-trend-axis"><span>{money(maximum)}</span><span>{money(maximum / 2)}</span><span>₱0</span></div><svg viewBox="0 0 100 64" role="img" aria-label="Recent grocery cart totals"><polyline points={coords} fill="none" stroke="#006bd6" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />{points.map(({ cart, total, x }) => <circle key={cart.id} cx={x} cy={57 - (total / maximum) * 44} r="2" fill="#006bd6"><title>{dateLabel(cart.start_date)} – {dateLabel(cart.end_date)}: {money(total, cart.currency)}</title></circle>)}</svg><div className="grocery-trend-labels">{points.map(({ cart }) => <span key={cart.id}>{shortDate(cart.start_date)}–{shortDate(cart.end_date)}</span>)}</div></div>;
+  return <div className="grocery-trend"><div className="grocery-trend-axis"><span>{money(maximum)}</span><span>{money(maximum / 2)}</span><span>₱0</span></div><svg viewBox="0 0 100 64" role="img" aria-label="Recent grocery cart totals"><polyline points={coords} fill="none" stroke="#1f8a66" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />{points.map(({ cart, total, x }) => <circle key={cart.id} cx={x} cy={57 - (total / maximum) * 44} r="2" fill="#1f8a66"><title>{dateLabel(cart.start_date)} – {dateLabel(cart.end_date)}: {money(total, cart.currency)}</title></circle>)}</svg><div className="grocery-trend-labels">{points.map(({ cart }) => <span key={cart.id}>{shortDate(cart.start_date)}–{shortDate(cart.end_date)}</span>)}</div></div>;
 }
 
 function ItemEditor({

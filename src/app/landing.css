@@ -1,0 +1,14 @@
+/* Landing page palette: Tailwind's emerald and slate, calmed to match the app in globals.css. */
+.landing-root {
+  --color-emerald-600: #0b6e4f;
+  --color-emerald-700: #095a41;
+}
+:root:not(.dark) .landing-root {
+  --color-emerald-50: #e6f1ec;
+  --color-emerald-200: #a9cfbf;
+  --color-emerald-500: #3f9d7a;
+  --color-slate-50: #eef2f6;
+  --color-slate-100: #e3e9f0;
+  --color-slate-200: #d3dce6;
+  --color-white: #fcfdfe;
+}

@@ -17,7 +17,7 @@ import {
   totalMonthlyIncome,
   type IncomeSource,
 } from "@/lib/budget";
-import { money, monthName } from "@/lib/budget-format";
+import { chartColors, money, monthName } from "@/lib/budget-format";
 import type { BudgetData } from "@/lib/use-budget-data";
 
 type IncomeDraft = {
@@ -34,9 +34,8 @@ type IncomeDraft = {
   active: boolean;
 };
 
-// Ordered so neighbouring slices stay distinguishable with colour-vision deficiencies.
-const incomeChartColors = ["#006bd6", "#bf4800", "#24a69a", "#8944ab", "#ce6d72"];
-const otherSourcesColor = "#86868b";
+const incomeChartColors = chartColors.slice(0, 5);
+const otherSourcesColor = "#62748e";
 
 function createIncomeDraft(source?: IncomeSource, defaultCurrency = "PHP", currentMonth = ""): IncomeDraft {
   return source

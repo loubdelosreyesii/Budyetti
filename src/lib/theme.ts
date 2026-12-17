@@ -1,5 +1,4 @@
-// Shared between the app and the static landing page (public/landing.html),
-// which reads the same localStorage key so the choice follows the user.
+// Shared by the app and the landing page.
 export const themeStorageKey = "budyetti-theme";
 export type ThemePreference = "system" | "light" | "dark";
 export const themeOrder: ThemePreference[] = ["system", "light", "dark"];

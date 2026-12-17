@@ -75,12 +75,31 @@ function format([r, g, b], alpha) {
   return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
+// Light mode uses calmed tints; dark mode is derived from the vivid step each one stands for.
+const VIVID = {
+  "#e6f1ec": "#ecfdf5", "#d3e6dd": "#d0fae5", "#a9cfbf": "#a4f4cf", "#86bda8": "#5ee9b5", "#5fab90": "#00d492",
+  "#3f9d7a": "#00bc7d", "#0f664a": "#007a55", "#0b5139": "#006045", "#dfece4": "#e7f6ec",
+  "#e6f2f0": "#f0fdfa", "#cfe6e1": "#cbfbf1", "#f8f2e0": "#fffbeb", "#f3e6bd": "#fef3c7", "#ead79a": "#fde68a", "#9a4a0c": "#b45309", "#0c655e": "#0f766e",
+};
+
 /** Map one colour to its dark-mode counterpart for a usage kind. */
 function darken(token, kind) {
-  const [r, g, b, alpha] = parseColor(token);
-  const [L, a, bb] = rgbToLab([r, g, b]);
+  const [r, g, b, alpha] = parseColor(VIVID[token.toLowerCase()] ?? token);
+  let [L, a, bb] = rgbToLab([r, g, b]);
   const C = Math.hypot(a, bb);
   const accent = C >= 0.07;
+  // Neutrals take the slate tint in dark mode: page slate-950, cards 900, borders 800.
+  const hue = ((Math.atan2(bb, a) * 180) / Math.PI + 360) % 360;
+  const neutral = C < 0.003 || (C < 0.06 && hue >= 235 && hue <= 288);
+  // Undo the light-mode softening of greys, so dark surfaces and captions keep their own scale.
+  if (neutral && (kind === "bg" || kind === "border") && L > 0.849) L = Math.min(1, (L + 0.456) / 1.45);
+  else if (neutral && kind === "text" && L > 0.47 && L < 0.506) L = 0.47 + (L - 0.47) / 0.106;
+  const slate = (lightness, chroma) => format(labToRgbInGamut([lightness, chroma * -0.1, chroma * -0.995]), alpha);
+  // Brand emerald uses the landing page's dark steps: 400 for text, 950 and 900 for tints.
+  const emerald = C >= 0.018 && hue >= 155 && hue <= 175;
+  if (emerald && kind === "text" && L < 0.93) return format([0, 212, 146], alpha);
+  if (emerald && kind === "bg" && L >= 0.9) return format(L >= 0.965 ? [0, 44, 34] : [0, 79, 59], alpha);
+  if (kind === "bg" && L >= 0.9 && C >= 0.01 && hue > 175 && hue <= 200) return format(L >= 0.965 ? [2, 47, 46] : [11, 79, 74], alpha); // teal tints
   let L2 = L, k = 1;
   switch (kind) {
     case "keep":
@@ -95,6 +114,7 @@ function darken(token, kind) {
       break;
     case "border":
       if (accent && L < 0.85) { L2 = Math.max(L, 0.55); break; }
+      if (neutral) return slate(clamp(0.279 + Math.max(0, 0.95 - L) * 0.6, 0.279, 0.8), 0.041);
       L2 = L >= 0.95 ? 0.33 : clamp(0.33 + (0.95 - L) * 0.6, 0.33, 0.8);
       k = 0.8;
       break;
@@ -102,13 +122,13 @@ function darken(token, kind) {
       if (L < 0.5) return token; // real shadows stay dark
       return darken(token, "border");
     case "page":
-      L2 = 0.185;
-      k = 0.6;
-      break;
+      return slate(0.129, 0.042);
     default: // bg
+      if (alpha < 1 && L < 0.5) return token; // dark scrims stay dark
       if (accent && L < 0.85) { L2 = clamp(L, 0.42, 0.62); break; }
       // Very light surfaces keep their relative order (white cards sit above the page);
       // anything below that band (chips, tints, dark fills) gets lighter with depth.
+      if (neutral) return slate(L >= 0.975 ? 0.208 - (1 - L) * 0.6 : clamp(0.25 + (0.975 - L) * 0.9, 0.25, 0.92), 0.042);
       L2 = L >= 0.95 ? 0.215 + (L - 0.95) * 0.6 : clamp(0.215 + (0.95 - L) * 0.9, 0.215, 0.92);
       k = C > 0 ? Math.min(1.2, 0.045 / C) : 1;
       break;

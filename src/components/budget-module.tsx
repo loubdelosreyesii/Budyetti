@@ -153,7 +153,7 @@ function IconForCategory({ name }: { name: string }) {
 function createCategoryDraft(category?: BudgetCategory): CategoryDraft {
   return category
     ? { id: category.id, name: category.name, color: category.color, icon: category.icon, notes: category.notes }
-    : { id: "", name: "", color: "#006bd6", icon: "circle", notes: "" };
+    : { id: "", name: "", color: "#1f8a66", icon: "circle", notes: "" };
 }
 
 export function BudgetModule({
@@ -1116,10 +1116,10 @@ export function BudgetModule({
       : modalComparison.allocated - modalComparison.actual,
   );
   const comparisonRows = [
-    { name: "Income", amount: modalComparison.income, color: "#006bd6" },
-    { name: "Allocated budget", amount: modalComparison.allocated, color: "#8944ab" },
-    { name: "Actual spending", amount: modalComparison.actual, color: "#bf4800" },
-    { name: "Remaining funds", amount: modalComparison.remaining, color: "#248a3d" },
+    { name: "Income", amount: modalComparison.income, color: "#1f8a66" },
+    { name: "Allocated budget", amount: modalComparison.allocated, color: "#9333ea" },
+    { name: "Actual spending", amount: modalComparison.actual, color: "#d97706" },
+    { name: "Remaining funds", amount: modalComparison.remaining, color: "#2563eb" },
   ];
 
   function openExpandedChart(kind: BudgetChartKind, trigger: HTMLButtonElement) {
@@ -1219,10 +1219,10 @@ export function BudgetModule({
         </ChartCard>
         <ChartCard title="Income vs budget" empty={!displayIncome && !allocationTotal && !actualSpendingTotal} onExpand={(trigger) => openExpandedChart("income-vs-budget", trigger)}>
           <div className="budget-bar-chart">{[
-            ["Income", displayIncome, "#006bd6"],
-            ["Allocated budget", allocationTotal, "#8944ab"],
-            ["Actual spending", actualSpendingTotal, "#bf4800"],
-            ["Remaining funds", Math.max(displayRemaining, 0), "#248a3d"],
+            ["Income", displayIncome, "#1f8a66"],
+            ["Allocated budget", allocationTotal, "#9333ea"],
+            ["Actual spending", actualSpendingTotal, "#d97706"],
+            ["Remaining funds", Math.max(displayRemaining, 0), "#2563eb"],
           ].map(([label, amount, color]) => <div className="budget-bar-row" key={String(label)}><span>{label}</span><div><i style={{ width: `${Math.min(100, Number(amount) / chartMaximum * 100)}%`, background: String(color) }} /></div><strong>{money(Number(amount), actuals.currency)}</strong></div>)}</div>
         </ChartCard>
       </section>

@@ -24,6 +24,7 @@ import type { BudgetData } from "@/lib/use-budget-data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Database } from "@/lib/database.types";
 import { loanAllocationForCategory } from "@/lib/loans";
+import { clearPendingPlan, planIncomeRows, readPendingPlan } from "@/lib/signup-plan";
 
 type Card = Database["public"]["Tables"]["credit_cards"]["Row"];
 type SetupWizardProps = {
@@ -62,10 +63,16 @@ export function BudgetSetupWizard({
   const [startDate, setStartDate] = useState(initialPeriod.startDate);
   const [endDate, setEndDate] = useState(initialPeriod.endDate);
   const [frequency, setFrequency] = useState<BudgetFrequency>(initialPeriod.frequency);
-  const [incomeMode, setIncomeMode] = useState<"existing" | "manual">("existing");
-  const [manualIncome, setManualIncome] = useState<BudgetSetupIncome[]>([
-    { id: createUuid(), name: "", amount: "" },
-  ]);
+  // A plan saved from the landing page fills in the first peso budget only.
+  const [pendingPlan] = useState(() =>
+    !sourcePlan && defaultCurrency === "PHP" ? readPendingPlan() : null,
+  );
+  const [incomeMode, setIncomeMode] = useState<"existing" | "manual">(pendingPlan ? "manual" : "existing");
+  const [manualIncome, setManualIncome] = useState<BudgetSetupIncome[]>(() =>
+    pendingPlan
+      ? planIncomeRows(pendingPlan).map((row) => ({ id: createUuid(), ...row }))
+      : [{ id: createUuid(), name: "", amount: "" }],
+  );
   const [allocationMode, setAllocationMode] = useState<"carry" | "scratch">("carry");
   const [categoryRows, setCategoryRows] = useState<BudgetCategory[]>(data.categories);
   const [allocations, setAllocations] = useState<Record<string, string>>(() =>
@@ -273,7 +280,7 @@ export function BudgetSetupWizard({
     const { data: category, error: saveError } = await supabase.from("budget_categories").insert({
       user_id: user.id,
       name,
-      color: "#006bd6",
+      color: "#1f8a66",
       icon: "circle",
       notes: "",
     }).select("*").single();
@@ -390,6 +397,7 @@ export function BudgetSetupWizard({
       return;
     }
     setCreatedPlanId(planId);
+    if (pendingPlan) clearPendingPlan();
     await onRefresh();
     setSaving(false);
     setStep(4);

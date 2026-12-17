@@ -298,7 +298,7 @@ export async function ensureLoanCategory(
     .insert({
       user_id: userId,
       name,
-      color: "#006bd6",
+      color: "#1f8a66",
       icon: "home",
       notes: "Automatically created for recurring loan amortization.",
     })
