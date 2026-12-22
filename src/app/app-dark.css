@@ -878,3 +878,32 @@
  :root.dark .grocery-import-actions { background: rgba(14,23,43,0.97); }
  :root.dark .grocery-item-drawer { border: 0; } }
 :root.dark .brand-mark.brand-logo { background: transparent; }
+:root.dark .customize-view-button.active { border-color: #5ee9b5; background: var(--accent-soft); color: var(--accent-dark); }
+:root.dark .customize-backdrop { background: rgba(40,54,76,0.28); }
+:root.dark .customize-drawer { background: #0e172b; box-shadow: -14px 0 40px rgba(45,60,82,0.16); }
+:root.dark .customize-header { border-bottom: 1px solid #1f293e; }
+:root.dark .customize-header h2 { color: #bbcfea; }
+:root.dark .customize-header p { color: #7f91ab; }
+:root.dark .customize-header-icon { background: var(--accent-soft); color: var(--accent-dark); }
+:root.dark .customize-section > h3 { color: #96a8c0; }
+:root.dark .customize-card { border: 1px solid #212b40; background: #0e172b; box-shadow: 0 1px 3px rgba(45,60,82,0.06); }
+:root.dark .customize-row-icon { background: #172136; color: #a9bbd6; }
+:root.dark .customize-density-row .customize-row-icon { background: var(--accent-soft); color: var(--accent-dark); }
+:root.dark .customize-row-title { color: #bfd2ef; }
+:root.dark .customize-row-copy small { color: #7f91ab; }
+:root.dark .customize-active-pill { border: 1px solid #024831; background: var(--accent-soft); color: var(--accent-dark); }
+:root.dark .customize-switch { border: 0; background: #343f55; }
+:root.dark .customize-switch > span { background: #0e172b; box-shadow: 0 1px 3px rgba(15,23,43,0.25); }
+:root.dark .customize-switch.checked { background: var(--accent); }
+:root.dark .customize-switch:focus-visible, :root.dark .customize-drag-handle:focus-visible { outline: 2px solid var(--accent--border); }
+:root.dark .customize-group-heading { border-bottom: 1px solid #1e283d; background: #0d1629; }
+:root.dark .customize-group-heading > span { color: #b1c4de; }
+:root.dark .customize-group-heading > small { color: #96a8c0; }
+:root.dark .customize-tile-row { background: #0e172b; }
+:root.dark .customize-tile-row + .customize-tile-row { border-top: 1px solid #1e283d; }
+:root.dark .customize-drag-handle { border: 0; background: transparent; color: #7f8da0; }
+:root.dark .customize-drag-handle:hover { background: #172136; color: #b1c4de; }
+:root.dark .customize-tile-row.is-dragged { box-shadow: 0 10px 24px rgba(45,60,82,0.22); outline: 1px solid #5ee9b5; }
+:root.dark .customize-tile-row.is-dragged .customize-drag-handle { color: var(--accent-dark); }
+:root.dark .customize-drop-slot { border: 2px dashed #5ee9b5; background: rgba(11,110,79,0.05); }
+:root.dark .customize-footer { border-top: 1px solid #1f293e; background: #0d162a; }

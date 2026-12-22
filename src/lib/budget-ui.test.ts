@@ -189,7 +189,8 @@ test("budget charts expose accessible expanded views", () => {
 test("budget plan exposes payday cutoff filters, split controls, and compact mobile save summary", () => {
   const categoryBudgetStart = component.indexOf('<h2>Category Budget</h2>');
   const cutoffOverviewStart = component.indexOf('className={`budget-cutoff-overview active-${cutoffView}`}');
-  const startingBehaviorStart = component.indexOf('<label className="form-field budget-starting-mode">Starting amount behavior');
+  // Their on-screen order comes from the dashboard layout; its default keeps this order.
+  const startingBehaviorStart = component.indexOf('<label key="starting-amount" className="form-field budget-starting-mode">Starting amount behavior');
   assert.ok(categoryBudgetStart >= 0);
   assert.ok(cutoffOverviewStart > categoryBudgetStart);
   assert.ok(startingBehaviorStart > cutoffOverviewStart);

@@ -29,7 +29,10 @@ import {
   ReceiptText,
   Scale,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { CustomizeDashboardDrawer, CustomizeViewButton } from "@/components/customize-dashboard-drawer";
+import { defaultDashboardLayout, visibleDashboardTiles, type DashboardLayout, type DashboardTileId } from "@/lib/dashboard-layout";
+import { useDashboardLayout } from "@/lib/use-dashboard-layout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   calculateBudgetActuals,
@@ -224,6 +227,10 @@ export function BudgetModule({
     period: BudgetPeriodRange;
     carryForward: boolean;
   } | null>(null);
+  const [savedLayout, saveLayout] = useDashboardLayout();
+  // Non-null while the Customize drawer is open; the dashboard previews it.
+  const [layoutDraft, setLayoutDraft] = useState<DashboardLayout | null>(null);
+  const dashboardLayout = layoutDraft ?? savedLayout;
   const planSaveInFlight = useRef(false);
   const categoryDeleteFocusRef = useRef<HTMLButtonElement | null>(null);
   const lastCategoryTapRef = useRef({ id: "", at: 0 });
@@ -1169,8 +1176,10 @@ export function BudgetModule({
     requestAnimationFrame(() => chartTriggerRef.current?.focus());
   }
 
+  const breakdownTiles = visibleDashboardTiles(dashboardLayout, "breakdown");
+
   return (
-    <div className="page-content budget-content">
+    <div className="page-content budget-content" data-density={dashboardLayout.density}>
       <div className="page-heading budget-heading">
         <div className="budget-heading-copy"><h1>{dashboardGreeting(username)}</h1><p>Your budget plan, income and spending across every module, at a glance.</p></div>
         {budgetTab !== "analytics" && <div className="budget-heading-actions">
@@ -1225,25 +1234,30 @@ export function BudgetModule({
           <button type="button" className={cutoffView === "cutoff_2" ? "active" : ""} onClick={() => setCutoffView("cutoff_2")}>2nd Cutoff Only</button>
         </div>
         <button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button>
+        <CustomizeViewButton open={layoutDraft !== null} onClick={() => setLayoutDraft(layoutDraft ? null : savedLayout)} />
       </div>
-      <section className="budget-summary-grid" aria-label="Monthly budget summary">
-        <BudgetMetric
+      {(() => {
+        const tiles: Record<string, ReactNode> = {
+          "available-income": <BudgetMetric
+          key="available-income"
           theme="income"
           icon={WalletCards}
           label="Available Income"
           value={money(summary.availableIncome, actuals.currency)}
           badge="+100% total"
           subtitle={`Total monthly earnings • ${planIncomeDistribution.length} ${planIncomeDistribution.length === 1 ? "source" : "sources"}`}
-        />
-        <BudgetMetric
+        />,
+          "allocated-budget": <BudgetMetric
+          key="allocated-budget"
           theme="allocated"
           icon={ClipboardList}
           label="Allocated"
           value={money(summary.allocated, actuals.currency)}
           badge={`${allocationPercentage.toFixed(1)}% allocated`}
           subtitle={`Planned in budget • ${allocationPercentage.toFixed(1)}% of income`}
-        />
-        <BudgetMetric
+        />,
+          "unallocated-income": <BudgetMetric
+          key="unallocated-income"
           theme="unallocated"
           icon={Scale}
           label="Unallocated Income"
@@ -1251,39 +1265,47 @@ export function BudgetModule({
           badge={`${displayIncome > 0 ? Math.max(0, displayUnallocated / displayIncome * 100).toFixed(1) : "0.0"}% unallocated`}
           subtitle={`Unassigned funds • ${displayIncome > 0 ? Math.max(0, displayUnallocated / displayIncome * 100).toFixed(1) : "0.0"}% left to plan`}
           over={summary.unallocatedIncome < 0}
-        />
-        <BudgetMetric
+        />,
+          "actual-spending": <BudgetMetric
+          key="actual-spending"
           theme="spending"
           icon={ReceiptText}
           label="Actual spending"
           value={money(actualSpendingTotal, actuals.currency)}
           badge={`${allocationTotal > 0 ? actualSpendingTotal / allocationTotal * 100 > 999 ? "999+" : (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% spent`}
           subtitle={`Recorded expenses • ${allocationTotal > 0 ? (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% of allocated`}
-        />
-      </section>
+        />,
+        };
+        return <DashboardTileGrid className="budget-summary-grid" label="Monthly budget summary" order={visibleDashboardTiles(dashboardLayout, "summary")} tiles={tiles} />;
+      })()}
 
-      <section className="budget-charts-grid" aria-label="Budget charts">
-        <ChartCard title="Income distribution" empty={!chartIncomeDistribution.length} onExpand={(trigger) => openExpandedChart("income-distribution", trigger)}>
+      {(() => {
+        const tiles: Record<string, ReactNode> = {
+          "income-distribution": <ChartCard key="income-distribution" title="Income distribution" empty={!chartIncomeDistribution.length} onExpand={(trigger) => openExpandedChart("income-distribution", trigger)}>
           <div className="budget-chart-content"><div className="budget-pie" role="img" aria-label={`Income distribution totaling ${money(displayIncome, actuals.currency)}`} style={{ background: gradient(incomeValues) }} /><div className="budget-chart-legend"><strong className="budget-chart-total">{money(displayIncome, actuals.currency)}</strong>{chartIncomeDistribution.map((source, index) => <span key={`${source.name}-${index}`}><i style={{ background: chartColors[index % chartColors.length] }} />{source.name}<strong>{money(source.monthlyAmount, actuals.currency)}</strong></span>)}</div></div>
-        </ChartCard>
-        <ChartCard title="Budget allocation" empty={!allocationValues.length} onExpand={(trigger) => openExpandedChart("budget-allocation", trigger)}>
+        </ChartCard>,
+          "budget-allocation": <ChartCard key="budget-allocation" title="Budget allocation" empty={!allocationValues.length} onExpand={(trigger) => openExpandedChart("budget-allocation", trigger)}>
           <div className="budget-chart-content"><div className="budget-donut" style={{ background: gradient(allocationValues) }}><span>{money(allocationTotal, actuals.currency)}</span></div><div className="budget-chart-legend">{allocationRows.filter((row) => row.amount > 0).map(({ category, amount }) => <span key={category.id}><i style={{ background: category.color }} />{category.name}<strong>{money(amount, actuals.currency)}</strong></span>)}</div></div>
-        </ChartCard>
-        <ChartCard title="Income vs budget" empty={!displayIncome && !allocationTotal && !actualSpendingTotal} onExpand={(trigger) => openExpandedChart("income-vs-budget", trigger)}>
+        </ChartCard>,
+          "income-vs-budget": <ChartCard key="income-vs-budget" title="Income vs budget" empty={!displayIncome && !allocationTotal && !actualSpendingTotal} onExpand={(trigger) => openExpandedChart("income-vs-budget", trigger)}>
           <div className="budget-bar-chart">{[
             ["Income", displayIncome, "#1f8a66"],
             ["Allocated budget", allocationTotal, "#9333ea"],
             ["Actual spending", actualSpendingTotal, "#d97706"],
             ["Remaining funds", Math.max(displayRemaining, 0), "#2563eb"],
           ].map(([label, amount, color]) => <div className="budget-bar-row" key={String(label)}><span>{label}</span><div><i style={{ width: `${Math.min(100, Number(amount) / chartMaximum * 100)}%`, background: String(color) }} /></div><strong>{money(Number(amount), actuals.currency)}</strong></div>)}</div>
-        </ChartCard>
-      </section>
+        </ChartCard>,
+        };
+        return <DashboardTileGrid className="budget-charts-grid" label="Budget charts" order={visibleDashboardTiles(dashboardLayout, "charts")} tiles={tiles} />;
+      })()}
 
-      <div className="budget-main-grid">
+      {breakdownTiles.length > 0 && <div className="budget-main-grid">
         <section className="panel budget-section budget-allocation-panel">
           <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see logged spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="button secondary small danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}><Trash2 size={14} /> Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
           <form onSubmit={(event) => void savePlan(event)}>
-            <section className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
+            {(() => {
+              const tiles: Record<string, ReactNode> = {
+            "cutoff-split": <section key="cutoff-split" className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
               <CutoffOverviewCard
                 title="All Month"
                 subtitle="Full-month cash flow"
@@ -1311,14 +1333,15 @@ export function BudgetModule({
                 income={cutoffIncomes.cutoff2}
                 allocated={cutoffTotals.cutoff2}
               />
-            </section>
-            <label className="form-field budget-starting-mode">Starting amount behavior
+            </section>,
+            "starting-amount": <label key="starting-amount" className="form-field budget-starting-mode">Starting amount behavior
               <select value={startingAmountMode} disabled={planLocked} onChange={(event) => setPlanModeDraftState({ month: selectedMonth, value: event.target.value as StartingAmountMode })}>
                 <option value="carry_forward">Carry forward unallocated funds (default)</option>
                 <option value="reset_monthly">Add starting amounts again every month</option>
               </select>
               <small>{startingAmountMode === "carry_forward" ? "The previous plan's unallocated balance is added to this month's recurring income." : "Each enabled source's starting amount is added again; no prior balance is carried forward."}</small>
-            </label>
+            </label>,
+            "category-budget": <Fragment key="category-budget">
             <div className="budget-category-table-wrap">
               <table className={`budget-category-table cutoff-view-${cutoffView}`}>
                 <caption className="sr-only">Editable category allocations for {monthName(selectedMonth)}</caption>
@@ -1451,6 +1474,10 @@ export function BudgetModule({
               </table>
             </div>
             <p className="budget-card-actual-note"><Circle size={13} aria-hidden="true" /> Credit card actuals update automatically from payments dated within the selected budget period.</p>
+            </Fragment>,
+              };
+              return breakdownTiles.map((tileId) => tiles[tileId]);
+            })()}
             <label className="form-field budget-plan-notes">Plan notes<textarea rows={2} maxLength={500} disabled={planLocked} value={planNotes} onChange={(event) => setPlanNotesState({ month: selectedMonth, value: event.target.value })} placeholder="Notes for this month" /></label>
             <div className="budget-validation-row"><span>Available Income</span><strong>{money(displayIncome, actuals.currency)}</strong><span>Allocated</span><strong>{money(allocationTotal, actuals.currency)}</strong><span>Unallocated Income</span><strong className={allocationTotal > displayIncome ? "budget-over-limit" : ""}>{money(displayIncome - allocationTotal, actuals.currency)}</strong></div>
             {allocationTotal > displayIncome && <p className="budget-validation-error" role="alert">Allocation exceeds available income.</p>}
@@ -1463,7 +1490,7 @@ export function BudgetModule({
             </div>
           </form>
         </section>
-      </div>
+      </div>}
 
       {selectedExpenseTotals.uncategorized > 0 && <p className="budget-currency-note">Actual spending includes {money(selectedExpenseTotals.uncategorized, actuals.currency)} from deleted categories. Open Expenses to move it to another category.</p>}
       {actuals.foreignSpending.length > 0 && <p className="budget-currency-note">Other-currency spending is not converted into this plan: {actuals.foreignSpending.map((item) => money(item.amount, item.currency)).join(" · ")}.</p>}
@@ -1476,6 +1503,19 @@ export function BudgetModule({
         <h2>Debt Snowball / Analytics</h2>
         <p>Payoff strategy comparisons and debt analytics are coming soon.</p>
       </section>}
+
+      <CustomizeDashboardDrawer
+        open={layoutDraft !== null}
+        layout={dashboardLayout}
+        onChange={setLayoutDraft}
+        onReset={() => setLayoutDraft(defaultDashboardLayout())}
+        onSave={() => {
+          if (layoutDraft) saveLayout(layoutDraft);
+          setLayoutDraft(null);
+          showMessage("Dashboard layout saved.");
+        }}
+        onClose={() => setLayoutDraft(null)}
+      />
 
       {expandedChart && <ExpandedBudgetChartDialog
         key={`${expandedChart}-${chartPeriod}-${chartCategory}`}
@@ -2276,6 +2316,17 @@ function CutoffOverviewCard({
     <div className="budget-cutoff-card-heading"><div><span>{title}</span><small>{subtitle}</small></div><b>{allocatedPercentage.toFixed(1)}% allocated</b></div>
     <div><span><small>{view === "all" ? "Available Income" : "Income"}</small><strong>{money(income, currency)}</strong></span><span><small>Allocated</small><strong>{money(allocated, currency)}</strong></span><span><small>{remaining < 0 ? "Over-allocated" : "Unallocated / Remaining"}</small><strong className={remaining < 0 ? "budget-over-limit" : ""}>{money(remaining, currency)}</strong></span></div>
   </article>;
+}
+
+/**
+ * Renders a section's visible tiles in the chosen order. A section with no
+ * visible tiles is left out entirely, so it leaves no empty grid behind.
+ */
+function DashboardTileGrid({ className, label, order, tiles }: { className: string; label: string; order: DashboardTileId[]; tiles: Record<string, ReactNode> }) {
+  if (!order.length) return null;
+  return <section className={className} aria-label={label} data-count={order.length} style={{ "--tile-count": order.length } as CSSProperties}>
+    {order.map((id) => tiles[id])}
+  </section>;
 }
 
 function ChartCard({ title, empty, children, onExpand }: { title: string; empty: boolean; children: React.ReactNode; onExpand: (trigger: HTMLButtonElement) => void }) {
