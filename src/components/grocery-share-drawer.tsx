@@ -3,6 +3,7 @@
 import {
   Copy,
   Link2,
+  MessageCircle,
   Minus,
   Plus,
   RefreshCw,
@@ -16,6 +17,9 @@ import { useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   countdown,
+  inviteMessage,
+  inviteUrl,
+  messengerShareUrl,
   type GroceryCoauthor,
   type GroceryShareOwnerState,
 } from "@/lib/grocery-sharing";
@@ -46,6 +50,7 @@ export function GroceryShareControl({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
@@ -117,6 +122,59 @@ export function GroceryShareControl({
     setBusy(false);
   }
 
+  function inviteParts() {
+    const code = state.session?.access_code ?? "";
+    const link = inviteUrl(window.location.origin, code);
+    return { link, message: inviteMessage(cartName, code, link) };
+  }
+
+  function showNotice(message: string) {
+    setNotice(message);
+    window.setTimeout(() => setNotice(""), 4000);
+  }
+
+  async function copyInviteToMessenger() {
+    const { message } = inviteParts();
+    try {
+      await navigator.clipboard.writeText(message);
+      showNotice("Invite copied — paste it into a Messenger chat.");
+    } catch {
+      showNotice(message);
+    }
+    window.open("https://www.messenger.com/", "_blank", "noopener");
+  }
+
+  /** Phones open the Messenger app; desktop (or a phone without Messenger) copies the invite and opens messenger.com. */
+  function shareToMessenger() {
+    if (!state.session) return;
+    const phone = window.matchMedia("(pointer: coarse)").matches && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!phone) {
+      void copyInviteToMessenger();
+      return;
+    }
+    const { link } = inviteParts();
+    window.location.href = messengerShareUrl(link);
+    // Still here after a moment: Messenger is not installed.
+    window.setTimeout(() => {
+      if (document.visibilityState === "visible") void copyInviteToMessenger();
+    }, 1500);
+  }
+
+  async function shareInvite() {
+    if (!state.session) return;
+    const { link, message } = inviteParts();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: cartName, text: message, url: link });
+      } catch {
+        // The share sheet was closed; nothing to do.
+      }
+      return;
+    }
+    await navigator.clipboard.writeText(message);
+    showNotice("Invite link copied.");
+  }
+
   async function copyCode() {
     if (!state.session) return;
     await navigator.clipboard.writeText(state.session.access_code);
@@ -142,7 +200,8 @@ export function GroceryShareControl({
           <section className="grocery-access-card">
             <small>Access code</small>
             <strong>{state.session.access_code}</strong>
-            <div><button className="button primary small" disabled={busy} onClick={() => void copyCode()}><Copy size={14} /> {copied ? "Copied" : "Copy Code"}</button><button className="icon-button" disabled={busy} onClick={() => void navigator.share?.({ title: cartName, text: `Join my Budyetti grocery list with code ${state.session?.access_code}` })} aria-label="Share access code"><Share2 size={15} /></button></div>
+            <div><button className="button primary small" disabled={busy} onClick={() => void copyCode()}><Copy size={14} /> {copied ? "Copied" : "Copy Code"}</button><button className="button secondary small grocery-messenger-button" type="button" disabled={busy} onClick={shareToMessenger} aria-label="Share invite on Messenger"><MessageCircle size={14} /> Messenger</button><button className="icon-button" disabled={busy} onClick={() => void shareInvite()} aria-label="Share invite link"><Share2 size={15} /></button></div>
+            {notice && <p className="feedback success grocery-share-notice" role="status">{notice}</p>}
             <button className="text-button" disabled={busy} onClick={() => void run("regenerate")}><RefreshCw size={13} /> Regenerate code</button>
           </section>
           <div className="grocery-share-settings">

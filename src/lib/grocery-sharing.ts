@@ -73,3 +73,18 @@ export function countdown(expiresAt: string, now = Date.now()) {
 export function normalizeAccessCode(value: string) {
   return value.toUpperCase().replace(/[^A-Z2-9]/g, "").replace(/[01IO]/g, "").slice(0, 6);
 }
+
+/** Join link that opens the co-author page with the code already filled in. */
+export function inviteUrl(origin: string, code: string) {
+  return `${origin.replace(/\/+$/, "")}/auth/co-author?code=${normalizeAccessCode(code)}`;
+}
+
+/** Invite text for chats that take a whole message (pasted into Messenger, or the share sheet). */
+export function inviteMessage(cartName: string, code: string, url: string) {
+  return `Join my Budyetti grocery list "${cartName}" — code ${normalizeAccessCode(code)}. Open: ${url}`;
+}
+
+/** Messenger's mobile share scheme: opens the Messenger app with the link ready to send. */
+export function messengerShareUrl(url: string) {
+  return `fb-messenger://share/?link=${encodeURIComponent(url)}`;
+}

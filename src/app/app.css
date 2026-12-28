@@ -959,7 +959,9 @@
   .grocery-access-card { display: grid; gap: 9px; padding: 18px; border: 1px solid var(--sys-tint-border); border-radius: 11px; background: var(--sys-fill-3); text-align: center; }
   .grocery-access-card > small { color: var(--sys-label-2); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .grocery-access-card > strong { color: var(--sys-tint); font-family: var(--font-geist-mono), monospace; font-size: 32px; letter-spacing: .2em; }
-  .grocery-access-card > div { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  .grocery-access-card > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; }
+  .grocery-messenger-button { display: inline-flex; align-items: center; gap: 5px; }
+  .grocery-share-notice { text-align: center; }
   .grocery-access-card > .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; }
   .grocery-share-settings { display: grid; gap: 9px; }
   .grocery-share-countdown { justify-self: start; padding: 6px 9px; border-radius: 20px; background: var(--sys-orange-soft); color: var(--sys-orange); font-size: 13px; font-weight: 700; }

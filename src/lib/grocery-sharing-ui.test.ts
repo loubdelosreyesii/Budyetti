@@ -57,3 +57,15 @@ test("owner grocery controls expose share settings and live presence", () => {
   assert.doesNotMatch(shared, /className="grocery-in-cart-toggle"/);
   assert.match(styles, /\.grocery-cart-toggle\.checked/);
 });
+
+test("owners can send the invite to Messenger and the link pre-fills the code", () => {
+  const page = readFileSync("src/app/auth/co-author/page.tsx", "utf8");
+  assert.match(drawer, /aria-label="Share invite on Messenger"/);
+  assert.match(drawer, /messengerShareUrl\(link\)/);
+  assert.match(drawer, /window\.open\("https:\/\/www\.messenger\.com\/", "_blank", "noopener"\)/);
+  assert.match(drawer, /navigator\.share\(\{ title: cartName, text: message, url: link \}\)/);
+  assert.match(page, /initialCode=\{typeof query\.code === "string" \? query\.code : ""\}/);
+  assert.match(page, /openGraph: \{/);
+  assert.match(login, /normalizeAccessCode\(initialCode\)/);
+});
+

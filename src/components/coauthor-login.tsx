@@ -6,8 +6,10 @@ import { useRef, useState } from "react";
 import { normalizeAccessCode } from "@/lib/grocery-sharing";
 import { BrandMark } from "@/components/brand-mark";
 
-export function CoauthorLogin({ endedMessage = "" }: { endedMessage?: string }) {
-  const [code, setCode] = useState<string[]>(["", "", "", "", "", ""]);
+export function CoauthorLogin({ endedMessage = "", initialCode = "" }: { endedMessage?: string; initialCode?: string }) {
+  // An invite link (…/auth/co-author?code=ABC234) fills the boxes in; the guest only adds a name.
+  const prefilled = normalizeAccessCode(initialCode);
+  const [code, setCode] = useState<string[]>(() => Array.from({ length: 6 }, (_, index) => prefilled[index] ?? ""));
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(endedMessage);
@@ -86,13 +88,13 @@ export function CoauthorLogin({ endedMessage = "" }: { endedMessage?: string }) 
         <div><strong>Maximum Users Reached</strong><p>The shared code already reached the max users for {maxReached.cartName} shared by {maxReached.ownerName}.</p><small>The owner ({maxReached.ownerName}) set a limit of {maxReached.maxCoauthors} co-authors for this list, and all slots are currently full. Contact {maxReached.ownerName} to increase the limit.</small></div>
       </div>}
       {error && !maxReached && <p className="feedback error" role="alert">{error}</p>}
-      <label className="coauthor-name-field">Your name <small>Optional</small><input maxLength={60} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. John D." /></label>
+      <label className="coauthor-name-field">Your name <small>Optional</small><input maxLength={60} autoFocus={prefilled.length === 6} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. John D." /></label>
       <div className={`coauthor-code-fields${maxReached || error ? " invalid" : ""}`} role="group" aria-label="Six character access code">
         {code.map((character, index) => <input
           key={index}
           ref={(element) => { inputs.current[index] = element; }}
           value={character}
-          autoFocus={index === 0}
+          autoFocus={index === 0 && prefilled.length < 6}
           maxLength={6}
           inputMode="text"
           autoComplete="off"
