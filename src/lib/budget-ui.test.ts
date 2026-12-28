@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const component = readFileSync("src/components/budget-module.tsx", "utf8");
@@ -16,6 +16,7 @@ const nearLimitMigration = readFileSync("supabase/migrations/202612120002_budget
 const loanMigration = readFileSync("supabase/migrations/202612120003_loan_management.sql", "utf8");
 const cutoffMigration = readFileSync("supabase/migrations/202612130002_budget_payday_cutoffs.sql", "utf8");
 const splitSaveFixMigration = readFileSync("supabase/migrations/202612130003_fix_budget_split_save.sql", "utf8");
+const loanSyncSplitFixMigration = readFileSync("supabase/migrations/202612280001_fix_loan_sync_cutoff_split.sql", "utf8");
 const loanManagement = readFileSync("src/components/loan-management.tsx", "utf8");
 const loanPaymentMigration = readFileSync("supabase/migrations/202612150001_loan_payment_income_source.sql", "utf8");
 const incomeManagement = readFileSync("src/components/income-management.tsx", "utf8");
@@ -70,7 +71,7 @@ test("category budget exposes accessible table and expandable card controls", ()
 test("budget category feedback distinguishes completion and keeps cutoff summary sticky", () => {
   assert.match(styles, /\.budget-cutoff-overview \{ position: sticky; top: 58px; z-index: 7;/);
   assert.match(styles, /\.budget-category-cell\.expandable \{ cursor: pointer; touch-action: manipulation;/);
-  assert.match(styles, /\.budget-status\.limit-reached \{ background: #d6dbe3; color: #314158;/);
+  assert.match(styles, /\.budget-status\.limit-reached \{ background: var\(--sys-fill\); color: var\(--sys-label\);/);
   assert.match(component, /if \(!expandable\) return;/);
   assert.match(component, /toggleCategoryExpansion\(category\.id\)/);
 });
@@ -107,7 +108,7 @@ test("budget item cards collapse into two compact rows below 640px", () => {
   assert.match(mobile, /tr\.budget-category-row-card\.splits-open \{ grid-template-areas: [^}]*"splitfirst/);
   assert.match(mobile, /tr\.budget-subcategory-row \{ grid-template-areas: "name name name allocated" "mode mode mode remaining"/);
   assert.match(mobile, /font-variant-numeric: tabular-nums; text-align: left;/);
-  assert.match(mobile, /td:nth-child\(7\) \{ color: #087143 !important; font-size: 17px; font-weight: 700; \}/);
+  assert.match(mobile, /td:nth-child\(7\) \{ color: var\(--sys-tint\) !important; font-size: 17px; font-weight: 700; \}/);
   assert.doesNotMatch(mobile.slice(0, mobile.indexOf("@media (max-width: 520px)")), /font-weight: 800/);
 });
 
@@ -117,7 +118,73 @@ test("typography follows the Facebook-like scale: nothing under 12px or heavier 
   assert.ok(sizes.length > 0 && weights.length > 0);
   assert.deepEqual(sizes.filter((size) => size < 12), []);
   assert.deepEqual(weights.filter((weight) => weight > 700), []);
-  assert.match(styles, /body \{[^}]*font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;[^}]*font-size: 15px;/);
+  assert.match(styles, /body \{[^}]*font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;[^}]*font-size: var\(--font-body\);/);
+});
+
+test("design tokens follow Apple's Human Interface Guidelines in light and dark mode", () => {
+  const globals = readFileSync("src/app/globals.css", "utf8");
+  // Grouped backgrounds, labels and the Budyetti tint, with hand-written dark values.
+  assert.match(globals, /:root \{[^}]*--sys-bg: #f2f2f7;[^}]*--sys-bg-elevated: #ffffff;[^}]*--sys-label: #000000;/);
+  assert.match(globals, /--sys-tint: #0b6e4f;/);
+  assert.match(globals, /:root\.dark \{[^}]*--sys-bg: #000000;[^}]*--sys-bg-elevated: #1c1c1e;[^}]*--sys-tint: #30c48d;/);
+  // Touch screens get iOS text sizes and 44pt hit areas.
+  assert.match(globals, /@media \(pointer: coarse\) \{\s*:root \{[^}]*--tap: 44px;[^}]*--font-body: 1\.0625rem;/);
+  // Older names alias the system tokens, so unconverted rules follow the palette.
+  assert.match(globals, /--accent: var\(--sys-tint\);/);
+});
+
+test("dark mode comes from the hand-written tokens alone", () => {
+  // The generated app-dark.css and theme-dark.css are gone; app.css colours read --sys-* tokens.
+  assert.equal(existsSync("scripts/generate-dark-theme.mjs"), false);
+  assert.equal(existsSync("src/app/app-dark.css"), false);
+  assert.equal(existsSync("src/app/theme-dark.css"), false);
+  assert.doesNotMatch(readFileSync("package.json", "utf8"), /generate-dark-theme/);
+  const styles = readFileSync("src/app/app.css", "utf8");
+  // Only the bank-card artwork keeps literal hex colours: it looks the same in both themes.
+  const hexRules = styles.split("\n").filter((line) => /#[0-9a-fA-F]{3,8}\b/.test(line));
+  assert.ok(hexRules.length > 0);
+  for (const line of hexRules) assert.match(line, /^\s*\.card-(dot|visual)[\s.{]/, `literal colour outside the card artwork: ${line.trim().slice(0, 80)}`);
+  const outsideArtwork = styles.split("\n").filter((line) => !/^\s*\.card-(dot|visual)[\s.{]/.test(line)).join("\n");
+  assert.doesNotMatch(outsideArtwork, /:\s*(white|black)\b|\s(white|black);/);
+});
+
+test("phone shell uses a five-tab bar, Settings in the navigation bar and bottom sheets", () => {
+  // At most five tabs: Settings leaves the phone tab bar.
+  assert.match(dashboard, /const mobileNavItems = navItems\.filter\(\(item\) => item\.id !== "settings"\);/);
+  assert.match(dashboard, /className="mobile-nav" aria-label="Mobile navigation">\{mobileNavItems\.map/);
+  assert.match(dashboard, /className=\{`icon-button topbar-settings[^`]*`\} aria-label="Settings"/);
+  assert.match(dashboard, /className="settings-sign-out-button" onClick=\{\(\) => setConfirmSignOut\(true\)\}/);
+  assert.match(styles, /@media \(max-width: 790px\) \{\s*\.topbar-settings \{ display: grid; \}\s*\.topbar-settings\.active[^}]*\}\s*\.topbar-sign-out \{ display: none; \}/);
+  // Dialogs become bottom sheets with a grabber and stacked actions.
+  assert.match(styles, /> \.modal-card \{ width: 100%;[^}]*border-radius: var\(--radius-sheet\) var\(--radius-sheet\) 0 0;/);
+  assert.match(styles, /\.modal-actions \{ flex-direction: column-reverse;/);
+  assert.match(styles, /@keyframes sheet-up/);
+  // Text fields stay at 16px or more on touch screens, so iOS Safari does not zoom.
+  assert.match(styles, /select, textarea \{ font-size: max\(16px, var\(--font-callout\)\) !important; \}/);
+  // Edit sheets: on phones the heading becomes a Cancel / title / Done navigation bar.
+  const sheetHeader = readFileSync("src/components/sheet-header.tsx", "utf8");
+  assert.match(sheetHeader, /className="sheet-nav-button sheet-nav-cancel"/);
+  assert.match(sheetHeader, /type=\{done\.form \? "submit" : "button"\} form=\{done\.form\}/);
+  assert.match(sheetHeader, /className="icon-button sheet-close"[^>]*aria-label=\{closeLabel\}/);
+  for (const file of ["loan-management", "income-management", "one-time-income", "expense-log", "dashboard", "budget-module", "grocery-module", "shared-grocery-workspace"]) {
+    const source = readFileSync(`src/components/${file}.tsx`, "utf8");
+    assert.match(source, /<SheetHeader titleId="/, `${file} uses SheetHeader`);
+    assert.match(source, /sheet-desktop-only/, `${file} hides its bottom actions on phones`);
+  }
+  assert.match(loanManagement, /<SheetHeader titleId="loan-form-title".*?done=\{\{ label: saving \? "Saving…" : draft\.id \? "Save" : "Add", form: "loan-form"/);
+  assert.match(loanManagement, /<form id="loan-form" className="form-stack"/);
+  assert.match(styles, /\.sheet-nav-button, \.sheet-nav-spacer \{ display: none; \}/);
+  assert.match(styles, /\.sheet-heading \{ position: sticky;[^}]*grid-template-columns: minmax\(0,1fr\) minmax\(0,2\.2fr\) minmax\(0,1fr\);/);
+  assert.match(styles, /\.sheet-desktop-only \{ display: none !important; \}/);
+  // Short confirmations are iOS alerts on phones, not bottom sheets.
+  assert.match(dashboard, /className="modal-card delete-modal ios-alert" role="alertdialog"[^>]*aria-labelledby="sign-out-title"/);
+  assert.match(component, /budget-category-delete ios-alert" role="alertdialog"/);
+  assert.match(styles, /:not\(:has\(> \.ios-alert\)\) > \.modal-card \{ width: 100%;/);
+  assert.match(styles, /\.modal-backdrop:has\(> \.ios-alert\) \{ align-items: center;/);
+  assert.match(styles, /\.ios-alert \.modal-actions \{ flex-direction: row;/);
+  // Safe-area insets need viewport-fit=cover on every page.
+  const layout = readFileSync("src/app/layout.tsx", "utf8");
+  assert.match(layout, /viewportFit: "cover"/);
 });
 
 test("category budget includes stacked mobile cards and visible save state", () => {
@@ -137,14 +204,19 @@ test("category budget includes stacked mobile cards and visible save state", () 
   assert.match(styles, /min-height: 44px/);
   assert.match(styles, /\.budget-summary-grid \{ display: grid; grid-template-columns: repeat\(4,minmax\(0,1fr\)\); gap: 16px;/);
   assert.match(styles, /\.budget-metric\.income/);
-  assert.match(styles, /\.budget-metric\.allocated/);
+  assert.match(styles, /\.budget-metric\.remaining > strong \{ color: var\(--sys-blue\); \}/);
   assert.match(styles, /\.budget-metric\.unallocated/);
   assert.match(styles, /\.budget-metric\.spending/);
   assert.match(styles, /@media \(max-width: 520px\)/);
   assert.match(styles, /\.budget-summary-grid \{ grid-template-columns: repeat\(2,minmax\(0,1fr\)\); gap: 8px; \}/);
   assert.match(component, /budget-metric-heading/);
   assert.match(component, /Total monthly earnings/);
-  assert.match(component, /Planned in budget/);
+  assert.match(component, /label="Remaining Funds"\s+value=\{money\(displayRemaining, actuals\.currency\)\}/);
+  assert.match(component, /const displayRemaining = roundMoney\(displayIncome - actualSpendingTotal\);/);
+  assert.doesNotMatch(component, /"allocated-budget"/);
+  const tokens = readFileSync("src/app/globals.css", "utf8");
+  assert.match(tokens, /--sys-blue: #0040dd;/);
+  assert.match(tokens, /--sys-blue: #409cff;/);
   assert.match(component, /Unassigned funds/);
   assert.match(component, /Recorded expenses/);
   assert.match(component, /Unsaved Changes/);
@@ -160,7 +232,7 @@ test("budget save feedback stays visible and dismissible while scrolling", () =>
   assert.match(component, /const timer = window\.setTimeout\(\(\) => setNotice\(""\), 4000\)/);
   assert.match(component, /return \(\) => window\.clearTimeout\(timer\)/);
   assert.match(styles, /\.toast \{ position: fixed;/);
-  assert.match(styles, /\.toast-error \{ border-color: #efcaca;/);
+  assert.match(styles, /\.toast-error \{[^}]*color: var\(--sys-red\);/);
 });
 
 test("budget charts expose accessible expanded views", () => {
@@ -220,6 +292,17 @@ test("payday splits use the saved allocation instead of rejecting valid preset t
   assert.match(splitSaveFixMigration, /split_second := round\(saved_allocation - split_first, 2\)/);
   assert.match(splitSaveFixMigration, /payday split must stay within its saved allocation/);
   assert.doesNotMatch(splitSaveFixMigration, /round\(amount, 2\) = split_total/);
+});
+
+test("loan budget sync rescales the existing payday split when the amount changes", () => {
+  assert.match(loanSyncSplitFixMigration, /create or replace function public\.sync_loan_budget_allocations\(\)/);
+  assert.match(loanSyncSplitFixMigration, /security definer/);
+  const upsert = loanSyncSplitFixMigration.split(/on conflict \(plan_id, category_id\) do update/)[1] ?? "";
+  assert.match(upsert, /set amount = excluded\.amount/);
+  assert.match(upsert, /cutoff_1_amount = case/);
+  assert.match(upsert, /cutoff_2_amount = case/);
+  assert.match(upsert, /allocation\.split_mode = 'SPLIT_50_50' then round\(excluded\.amount \/ 2, 2\)/);
+  assert.match(upsert, /allocation\.cutoff_1_amount \/ allocation\.amount/);
 });
 
 test("subcategory persistence enforces authenticated ownership and draft payloads", () => {
@@ -403,8 +486,8 @@ test("loans live on their own /loans page while Budget keeps the synced loan all
   assert.match(loanManagement, /className=\{`loan-status-toggle \$\{paid \? "paid" : "scheduled"\}`\}/);
   assert.match(loanManagement, /View entire \$\{selectedLoan\.duration_months\}-month schedule/);
   assert.match(loanManagement, /Automatically sync monthly installment/);
-  assert.match(styles, /\.loan-metric\.balance \{ border-color: #d6dbe3; background: #eaeef2; \}/);
-  assert.match(styles, /\.loan-metric\.remaining > strong \{ color: #9a4a0c; \}/);
+  assert.match(styles, /\.loan-metric\.balance \{ background: var\(--sys-bg-elevated\); \}/);
+  assert.match(styles, /\.loan-metric\.remaining > strong \{ color: var\(--sys-orange\); \}/);
   assert.match(styles, /\.mobile-nav \{[^}]*grid-auto-flow: column;/);
   assert.match(loanMigration, /create table public\.loans/);
   assert.match(loanMigration, /create table public\.loan_installments/);
@@ -431,13 +514,10 @@ test("one-time income is private, refreshes open budgets, and stays apart from r
 });
 
 test("credit card artwork keeps its dark gradients in dark mode", () => {
-  const light = readFileSync("src/app/app.css", "utf8");
-  const dark = readFileSync("src/app/app-dark.css", "utf8");
+  const styles = readFileSync("src/app/app.css", "utf8");
   for (const network of ["mastercard", "american-express"]) {
-    const gradient = new RegExp(`\\.card-visual\\.${network} \\{ background: (linear-gradient\\([^)]*\\))`);
-    const expected = light.match(gradient)?.[1];
-    assert.ok(expected);
-    assert.equal(dark.match(gradient)?.[1], expected);
+    // Literal gradients, not tokens: the card looks the same in both themes.
+    assert.match(styles, new RegExp(`\\.card-visual\\.${network} \\{ background: linear-gradient\\(128deg,#[0-9a-f]{6},#[0-9a-f]{6}\\); \\}`));
   }
 });
 
@@ -451,3 +531,19 @@ test("income form offers a starting amount only for sources saved with one", () 
   assert.match(incomeManagement, /\{hasSavedStartingAmount && <label className="budget-active-toggle">/);
   assert.match(incomeManagement, /\{hasSavedStartingAmount && incomeDraft\.starting_amount_enabled && <label/);
 });
+
+test("Debt Snowball / Analytics tab plans payoff from loans and card statements", () => {
+  const budgetModule = readFileSync("src/components/budget-module.tsx", "utf8");
+  const analytics = readFileSync("src/components/debt-analytics.tsx", "utf8");
+  const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
+  assert.doesNotMatch(budgetModule, /coming soon/);
+  assert.match(budgetModule, /budgetTab === "analytics" && <DebtAnalytics/);
+  assert.match(budgetModule, /remainingFunds=\{displayRemaining\}/);
+  assert.match(dashboard, /statements=\{statements\}/);
+  assert.match(analytics, /comparePayoff\(debts, extra, startMonth\)/);
+  assert.match(analytics, /Use my Remaining Funds/);
+  assert.match(analytics, /useState\(""\)/);
+  assert.match(analytics, /Saves the most/);
+  assert.match(analytics, /without penalty/);
+});
+

@@ -9,7 +9,7 @@ export type DashboardSectionId = "summary" | "charts" | "breakdown";
 
 export type DashboardTileId =
   | "available-income"
-  | "allocated-budget"
+  | "remaining-funds"
   | "unallocated-income"
   | "actual-spending"
   | "income-distribution"
@@ -35,7 +35,7 @@ export const DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string }[] = [
 
 export const DASHBOARD_TILE_LABELS: Record<DashboardTileId, string> = {
   "available-income": "Available Income",
-  "allocated-budget": "Allocated Budget",
+  "remaining-funds": "Remaining Funds",
   "unallocated-income": "Unallocated Income",
   "actual-spending": "Actual Spending",
   "income-distribution": "Income Distribution",
@@ -49,7 +49,7 @@ export const DASHBOARD_TILE_LABELS: Record<DashboardTileId, string> = {
 // Default order follows the dashboard's original layout, so the first visit
 // looks exactly as it did before preferences existed.
 const DEFAULT_ORDER: Record<DashboardSectionId, DashboardTileId[]> = {
-  summary: ["available-income", "allocated-budget", "unallocated-income", "actual-spending"],
+  summary: ["available-income", "remaining-funds", "unallocated-income", "actual-spending"],
   charts: ["income-distribution", "budget-allocation", "income-vs-budget"],
   breakdown: ["cutoff-split", "starting-amount", "category-budget"],
 };
@@ -86,7 +86,9 @@ export function normalizeDashboardLayout(value: unknown): DashboardLayout {
     const merged: DashboardTilePreference[] = [];
     for (const row of rows) {
       if (!row || typeof row !== "object") continue;
-      const { id, visible } = row as { id?: unknown; visible?: unknown };
+      const { id: savedId, visible } = row as { id?: unknown; visible?: unknown };
+      // The Allocated card was replaced by Remaining Funds: keep its place and visibility.
+      const id = savedId === "allocated-budget" ? "remaining-funds" : savedId;
       if (typeof id !== "string" || !known.includes(id as DashboardTileId) || seen.has(id as DashboardTileId)) continue;
       seen.add(id as DashboardTileId);
       merged.push({ id: id as DashboardTileId, visible: visible !== false });

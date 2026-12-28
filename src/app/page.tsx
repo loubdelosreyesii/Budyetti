@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import "./landing.css";
 import { Closing } from "@/components/landing/closing";
 import { Comparison } from "@/components/landing/comparison";
@@ -15,9 +15,6 @@ export const metadata: Metadata = {
   title: "Budyetti — Payday & Cutoff Budget Planner",
   description: "A semi-monthly budget planner for Philippine peso earners. Keep your All Month, 1st Cutoff and 2nd Cutoff balances side by side.",
 };
-
-// Lets the sticky bar read the phone's safe-area inset.
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function LandingPage() {
   return (

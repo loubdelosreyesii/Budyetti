@@ -21,6 +21,7 @@ import {
 } from "@/lib/grocery-sharing";
 import { groceryItemCategory } from "@/lib/grocery-cart";
 import { BrandMark } from "@/components/brand-mark";
+import { SheetHeader } from "@/components/sheet-header";
 
 type Draft = { id: string; name: string; quantity: string; unit: string; unit_price: string };
 const emptyDraft: Draft = { id: "", name: "", quantity: "1", unit: "pc", unit_price: "" };
@@ -220,15 +221,15 @@ export function SharedGroceryWorkspace({ cartId }: { cartId: string }) {
       </section>
     </div>
 
-    {(expired || error.includes("ended")) && <div className="modal-backdrop"><section className="modal-card coauthor-ended-modal" role="alertdialog" aria-modal="true"><h2>Editing session ended</h2><p>Your temporary editing session for {state.cart.name} has ended.</p><button className="button primary" onClick={() => window.location.replace("/auth/co-author?ended=1")}>Enter another invite code</button></section></div>}
+    {(expired || error.includes("ended")) && <div className="modal-backdrop"><section className="modal-card coauthor-ended-modal ios-alert" role="alertdialog" aria-modal="true"><h2>Editing session ended</h2><p>Your temporary editing session for {state.cart.name} has ended.</p><button className="button primary" onClick={() => window.location.replace("/auth/co-author?ended=1")}>Enter another invite code</button></section></div>}
     {showEditor && !expired && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { setShowEditor(false); void mutate("presence", {}); } }}><section className="modal-card shared-item-modal" role="dialog" aria-modal="true" aria-labelledby="shared-item-title">
-      <div className="modal-heading"><div><h2 id="shared-item-title">{draft.id ? "Edit grocery item" : "Add grocery item"}</h2><p>Changes sync with the owner and other co-authors.</p></div><button className="icon-button" onClick={() => { setShowEditor(false); void mutate("presence", {}); }}><X size={18} /></button></div>
-      <form className="form-stack" onSubmit={(event) => void saveItem(event)}>
+      <SheetHeader titleId="shared-item-title" title={draft.id ? "Edit grocery item" : "Add grocery item"} description="Changes sync with the owner and other co-authors." onCancel={() => { setShowEditor(false); void mutate("presence", {}); }} cancelDisabled={busy} done={{ label: busy ? "Saving…" : draft.id ? "Save" : "Add", form: "shared-item-form", disabled: busy }} />
+      <form id="shared-item-form" className="form-stack" onSubmit={(event) => void saveItem(event)}>
         <label className="form-field">Item name<input required maxLength={100} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
         <div className="form-grid"><label className="form-field">Quantity<input required type="number" min="0.001" step="0.001" value={draft.quantity} onChange={(event) => setDraft({ ...draft, quantity: event.target.value })} /></label><label className="form-field">Unit<input required maxLength={20} value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} /></label></div>
         <label className="form-field">Unit price ({state.cart.currency})<input required type="number" min="0" step="0.01" value={draft.unit_price} onChange={(event) => setDraft({ ...draft, unit_price: event.target.value })} /></label>
         {error && <p className="feedback error" role="alert">{error}</p>}
-        <div className="modal-actions"><button className="button secondary" type="button" disabled={busy} onClick={() => { setShowEditor(false); void mutate("presence", {}); }}>Cancel</button><button className="button primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save item"}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button className="button secondary" type="button" disabled={busy} onClick={() => { setShowEditor(false); void mutate("presence", {}); }}>Cancel</button><button className="button primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save item"}</button></div>
       </form>
     </section></div>}
     <span className="sr-only">Shared cart identifier {cartId}</span>

@@ -1,14 +1,37 @@
-/* Landing page palette: Tailwind's emerald and slate, calmed to match the app in globals.css. */
+/*
+ * Landing page palette, after Apple's Human Interface Guidelines.
+ * Tailwind's slate scale maps to Apple's system greys and emerald to the Budyetti
+ * tint. Each value is fixed rather than theme-aware because one shade serves both
+ * themes (slate-900 is light-mode text and the dark-mode card background).
+ */
 .landing-root {
-  --color-emerald-600: #0b6e4f;
-  --color-emerald-700: #095a41;
-}
-:root:not(.dark) .landing-root {
+  /* Light greys: systemGray6 to systemGray. */
+  --color-slate-50: #f2f2f7;
+  --color-slate-100: #e5e5ea;
+  --color-slate-200: #d1d1d6;
+  --color-slate-300: #c7c7cc;
+  --color-slate-400: #aeaeb2;
+  --color-slate-500: #8e8e93;
+  /* Dark greys: systemGray2 to systemGray6 in dark mode, then black. */
+  --color-slate-600: #636366;
+  --color-slate-700: #48484a;
+  --color-slate-800: #38383a;
+  --color-slate-900: #1c1c1e;
+  --color-slate-950: #000000;
+  --color-white: #ffffff;
+  /* Budyetti green (--sys-tint) and its tints. */
   --color-emerald-50: #e6f1ec;
   --color-emerald-200: #a9cfbf;
+  --color-emerald-300: #5fd3a8;
+  --color-emerald-400: #30c48d;
   --color-emerald-500: #3f9d7a;
-  --color-slate-50: #eef2f6;
-  --color-slate-100: #e3e9f0;
-  --color-slate-200: #d3dce6;
-  --color-white: #fcfdfe;
+  --color-emerald-600: #0b6e4f;
+  --color-emerald-700: #095a41;
+  --color-emerald-800: #0b5139;
+  --color-emerald-900: #073d2b;
+  --color-emerald-950: #0a2a1f;
+  /* Body text at the iOS Body size (17pt). */
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.47;
+  font-family: var(--font-system);
 }

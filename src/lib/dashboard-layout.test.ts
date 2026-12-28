@@ -20,7 +20,7 @@ test("uses a versioned storage key and defaults to the original layout", () => {
   assert.equal(DASHBOARD_LAYOUT_STORAGE_KEY, "overview_dashboard_config_v1");
   const layout = defaultDashboardLayout();
   assert.equal(layout.density, "comfortable");
-  assert.deepEqual(visibleDashboardTiles(layout, "summary"), ["available-income", "allocated-budget", "unallocated-income", "actual-spending"]);
+  assert.deepEqual(visibleDashboardTiles(layout, "summary"), ["available-income", "remaining-funds", "unallocated-income", "actual-spending"]);
   assert.deepEqual(visibleDashboardTiles(layout, "charts"), ["income-distribution", "budget-allocation", "income-vs-budget"]);
   assert.deepEqual(visibleDashboardTiles(layout, "breakdown"), ["cutoff-split", "starting-amount", "category-budget"]);
 });
@@ -49,11 +49,30 @@ test("merges saved order with defaults, dropping unknown and duplicate tiles", (
   assert.deepEqual(layout.sections.summary, [
     { id: "actual-spending", visible: false },
     { id: "available-income", visible: true },
-    { id: "allocated-budget", visible: true },
+    { id: "remaining-funds", visible: true },
     { id: "unallocated-income", visible: true },
   ]);
   // A tile from another section is not moved across sections.
   assert.deepEqual(layout.sections.charts, defaultDashboardLayout().sections.charts);
+});
+
+test("a saved Allocated card becomes Remaining Funds in the same place", () => {
+  const layout = normalizeDashboardLayout({
+    sections: {
+      summary: [
+        { id: "actual-spending", visible: true },
+        { id: "allocated-budget", visible: false },
+        { id: "available-income", visible: true },
+        { id: "unallocated-income", visible: true },
+      ],
+    },
+  });
+  assert.deepEqual(layout.sections.summary, [
+    { id: "actual-spending", visible: true },
+    { id: "remaining-funds", visible: false },
+    { id: "available-income", visible: true },
+    { id: "unallocated-income", visible: true },
+  ]);
 });
 
 test("toggles visibility and reorders within a section", () => {

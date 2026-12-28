@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono } from "next/font/google";
 import "./globals.css";
-import "./theme-dark.css";
 import { themeBootScript } from "@/lib/theme";
 
 // Only grocery invite codes use this font, so other pages should not download it up front.
@@ -14,6 +13,18 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Budyetti — Credit card budgeting",
   description: "Private-by-design credit card budgeting. Review first, save only what you confirm.",
+};
+
+// `viewportFit: "cover"` lets pages read the iPhone safe-area insets (notch, home
+// indicator); themeColor tints Safari's bars to the grouped background.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

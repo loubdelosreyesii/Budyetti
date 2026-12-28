@@ -1,6 +1,6 @@
 "use client";
 
-import { Coins, PencilLine, Trash2, X } from "lucide-react";
+import { Coins, PencilLine, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   incomeTypes,
@@ -13,6 +13,7 @@ import {
 import { money, monthName } from "@/lib/budget-format";
 import { localDate } from "@/lib/expenses";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { SheetHeader } from "@/components/sheet-header";
 import type { BudgetData } from "@/lib/use-budget-data";
 
 /** The database refuses to drop a budget's income below what is already allocated. */
@@ -137,10 +138,10 @@ export function OneTimeIncomeDialog({
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="one-time-income-title">
-      <div className="modal-heading"><div><h2 id="one-time-income-title">{entry ? "Edit one-time income" : "Add one-time income"}</h2><p>For money you received once, like a side job or a gift.</p></div><button className="icon-button" type="button" disabled={saving} onClick={close} aria-label="Close"><X size={18} /></button></div>
+      <SheetHeader titleId="one-time-income-title" title={entry ? "Edit one-time income" : "Add one-time income"} description="For money you received once, like a side job or a gift." onCancel={close} cancelDisabled={saving} done={{ label: saving ? "Saving…" : entry ? "Save" : "Add", form: "one-time-income-form", disabled: saving }} />
       {kindSwitch}
       {error && <div className="budget-error" role="alert">{error}</div>}
-      <form className="form-stack" onSubmit={(event) => void save(event)}>
+      <form id="one-time-income-form" className="form-stack" onSubmit={(event) => void save(event)}>
         <label className="form-field">Income name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder="Weekend catering" /></label>
         <label className="form-field">Income type<select value={incomeType} onChange={(event) => setIncomeType(event.target.value)}>{incomeTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <div className="form-grid">
@@ -153,7 +154,7 @@ export function OneTimeIncomeDialog({
             ? <p className="budget-info">The {monthName(month)} budget uses {planCurrency}, so this {currency} income will be saved but not added to it.</p>
             : <div className="budget-income-projection"><span>Available funds · {monthName(month)}</span><strong>{money(roundMoney(withoutEntry + (Number(amount) || 0)), currency)}</strong></div>}
         <label className="form-field">Notes<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional" /></label>
-        <div className="modal-actions"><button type="button" className="button secondary" disabled={saving} onClick={close}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : entry ? "Save changes" : "Add income"}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" disabled={saving} onClick={close}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : entry ? "Save changes" : "Add income"}</button></div>
       </form>
     </section>
   </div>;

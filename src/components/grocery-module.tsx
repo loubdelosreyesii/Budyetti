@@ -29,6 +29,7 @@ import {
   type GroceryImportRow,
 } from "@/lib/grocery-import";
 import { GroceryShareControl } from "@/components/grocery-share-drawer";
+import { SheetHeader } from "@/components/sheet-header";
 import type { GroceryCoauthor } from "@/lib/grocery-sharing";
 
 type Cart = Database["public"]["Tables"]["grocery_carts"]["Row"];
@@ -1489,7 +1490,7 @@ export function GroceryModule({
       </div>}
 
       {editingItem && <div className="modal-backdrop grocery-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingItem(null); }}><section className="modal-card grocery-item-drawer" role="dialog" aria-modal="true" aria-labelledby="grocery-item-title">
-        <div className="modal-heading"><div><h2 id="grocery-item-title">Edit grocery item</h2><p>Update item details and price.</p></div><button className="icon-button" onClick={() => setEditingItem(null)} aria-label="Close"><X size={18} /></button></div>
+        <SheetHeader titleId="grocery-item-title" title="Edit grocery item" description="Update item details and price." onCancel={() => setEditingItem(null)} done={{ label: saving ? "Saving…" : "Save", form: "grocery-item-form", disabled: saving }} />
         <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={saveItem} currency={activeCart?.currency ?? "PHP"} />
       </section></div>}
       {screen === "manage" && !editingItem && <AddItemDrawer
@@ -1524,15 +1525,15 @@ export function GroceryModule({
         </>}
       </section></div>}
       {showBudgetWarning && displayedBudget && groceryPurchaseImpact && activeCart && <div className="modal-backdrop" role="presentation"><section className="modal-card grocery-budget-warning" role="alertdialog" aria-modal="true" aria-labelledby="grocery-budget-warning-title">
-        <div className="modal-heading"><div><h2 id="grocery-budget-warning-title">This purchase exceeds your Grocery Budget</h2><p>The cart is {money(groceryPurchaseImpact.overBy, displayedBudget.currency)} over the remaining budget.</p></div><button className="icon-button" onClick={() => setShowBudgetWarning(false)} aria-label="Close"><X size={18} /></button></div>
+        <SheetHeader titleId="grocery-budget-warning-title" title="This purchase exceeds your Grocery Budget" description={<>The cart is {money(groceryPurchaseImpact.overBy, displayedBudget.currency)} over the remaining budget.</>} onCancel={() => setShowBudgetWarning(false)} done={{ label: saving ? "Saving…" : "Proceed", onClick: () => void completeCart(true), disabled: saving }} />
         <div className="grocery-budget-impact"><span>Current Grocery Spend<strong>{money(groceryPurchaseImpact.current, displayedBudget.currency)} / {money(displayedBudget.allocated, displayedBudget.currency)}</strong></span><span>After Purchase Spend<strong>{money(groceryPurchaseImpact.after, displayedBudget.currency)} / {money(displayedBudget.allocated, displayedBudget.currency)}</strong></span><span>Remaining Budget<strong className={groceryPurchaseImpact.remaining < 0 ? "budget-over-limit" : ""}>{money(groceryPurchaseImpact.remaining, displayedBudget.currency)}</strong></span><span>Budget Utilization<strong>{groceryPurchaseImpact.utilization.toFixed(0)}%</strong></span></div>
-        <div className="modal-actions"><button className="button secondary" onClick={() => setShowBudgetWarning(false)}>Cancel</button><button className="button primary" disabled={saving} onClick={() => void completeCart(true)}>{saving ? "Saving…" : "Proceed Anyway"}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button className="button secondary" onClick={() => setShowBudgetWarning(false)}>Cancel</button><button className="button primary" disabled={saving} onClick={() => void completeCart(true)}>{saving ? "Saving…" : "Proceed Anyway"}</button></div>
       </section></div>}
-      {showBudgetEditor && displayedBudget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBudgetEditor(false); }}><form className="modal-card grocery-budget-editor" role="dialog" aria-modal="true" aria-labelledby="grocery-budget-editor-title" onSubmit={(event) => void saveBudget(event)}>
-        <div className="modal-heading"><div><h2 id="grocery-budget-editor-title">{displayedBudget.configured ? "Edit Grocery Budget" : "Set Grocery Budget"}</h2><p>Update this month’s grocery allocation without leaving this page.</p></div><button type="button" className="icon-button" onClick={() => setShowBudgetEditor(false)} aria-label="Close"><X size={18} /></button></div>
+      {showBudgetEditor && displayedBudget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBudgetEditor(false); }}><form id="grocery-budget-form" className="modal-card grocery-budget-editor" role="dialog" aria-modal="true" aria-labelledby="grocery-budget-editor-title" onSubmit={(event) => void saveBudget(event)}>
+        <SheetHeader titleId="grocery-budget-editor-title" title={displayedBudget.configured ? "Edit Grocery Budget" : "Set Grocery Budget"} description="Update this month’s grocery allocation without leaving this page." onCancel={() => setShowBudgetEditor(false)} cancelDisabled={saving} done={{ label: saving ? "Saving…" : "Save", form: "grocery-budget-form", disabled: saving }} />
         <label className="form-field">Monthly allocated budget ({displayedBudget.currency})<input autoFocus required type="number" min="0" step="0.01" value={budgetDraft} onChange={(event) => setBudgetDraft(event.target.value)} /></label>
         <p className="grocery-budget-edit-spent">Spent this month: {money(displayedBudget.spent, displayedBudget.currency)}</p>
-        <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowBudgetEditor(false)} disabled={saving}>Cancel</button><button className="button primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save budget"}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" onClick={() => setShowBudgetEditor(false)} disabled={saving}>Cancel</button><button className="button primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save budget"}</button></div>
       </form></div>}
       {deleteItem && <ConfirmDialog title="Remove item?" text={`Are you sure you want to remove "${deleteItem.name}" from your cart?`} cancel={() => setDeleteItem(null)} confirm={() => void confirmDeleteItem()} saving={saving} />}
       {bulkDeleteMode && activeCart && <ConfirmDialog
@@ -1590,12 +1591,12 @@ function ItemEditor({
   currency: string;
 }) {
   const subtotal = Number(itemDraft.quantity || 0) * Number(itemDraft.unit_price || 0);
-  return <form className="form-stack grocery-item-form" onSubmit={onSave}>
+  return <form id="grocery-item-form" className="form-stack grocery-item-form" onSubmit={onSave}>
     <label className="form-field">Item name<input required maxLength={100} value={itemDraft.name} onChange={(event) => setItemDraft({ ...itemDraft, name: event.target.value })} placeholder="e.g. Bananas" /></label>
     <div className="form-grid"><label className="form-field">Quantity<input required type="number" min="0.001" step="0.001" value={itemDraft.quantity} onChange={(event) => setItemDraft({ ...itemDraft, quantity: event.target.value })} /></label><label className="form-field">Unit<select value={itemDraft.unit} onChange={(event) => setItemDraft({ ...itemDraft, unit: event.target.value })}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label></div>
     <label className="form-field">Unit price ({currency})<input required type="number" min="0" step="0.01" value={itemDraft.unit_price} onChange={(event) => setItemDraft({ ...itemDraft, unit_price: event.target.value })} placeholder="0.00" /></label>
     <label className="form-field">Subtotal<input readOnly value={money(subtotal, currency)} /></label>
-    <div className="modal-actions"><button className="button primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save item"}</button></div>
+    <div className="modal-actions sheet-desktop-only"><button className="button primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save item"}</button></div>
   </form>;
 }
 
@@ -1618,7 +1619,7 @@ function AddItemDrawer({
 }) {
   if (!visible) return null;
   return <div className="modal-backdrop grocery-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal-card grocery-item-drawer" role="dialog" aria-modal="true" aria-labelledby="grocery-item-title">
-    <div className="modal-heading"><div><h2 id="grocery-item-title">Add grocery item</h2><p>Add an item to this cart.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+    <SheetHeader titleId="grocery-item-title" title="Add grocery item" description="Add an item to this cart." onCancel={onClose} done={{ label: saving ? "Saving…" : "Add", form: "grocery-item-form", disabled: saving }} />
     <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={onSave} currency={currency} />
   </section></div>;
 }
@@ -1646,7 +1647,7 @@ function ConfirmDialog({
   confirmLabel?: string;
   savingLabel?: string;
 }) {
-  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) cancel(); }}><section className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="grocery-confirm-title"><div className="modal-heading"><div><h2 id="grocery-confirm-title">{title}</h2><p>{text}</p></div><button className="icon-button" onClick={cancel} aria-label="Close"><X size={18} /></button></div>{details && <div className="grocery-confirm-details">{details.map((detail) => <span key={detail.label}>{detail.label}<strong>{detail.value}</strong></span>)}</div>}{warning && <p className="grocery-confirm-warning">{warning}</p>}<div className="modal-actions"><button className="button secondary" onClick={cancel}>Cancel</button><button className={danger ? "danger-button" : "button danger-button"} onClick={confirm} disabled={saving}>{saving ? savingLabel ?? "Removing…" : confirmLabel ?? (danger ? "Delete" : "Remove")}</button></div></section></div>;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) cancel(); }}><section className="modal-card delete-modal ios-alert" role="alertdialog" aria-modal="true" aria-labelledby="grocery-confirm-title"><div className="modal-heading"><div><h2 id="grocery-confirm-title">{title}</h2><p>{text}</p></div><button className="icon-button" onClick={cancel} aria-label="Close"><X size={18} /></button></div>{details && <div className="grocery-confirm-details">{details.map((detail) => <span key={detail.label}>{detail.label}<strong>{detail.value}</strong></span>)}</div>}{warning && <p className="grocery-confirm-warning">{warning}</p>}<div className="modal-actions"><button className="button secondary" onClick={cancel}>Cancel</button><button className={danger ? "danger-button" : "button danger-button"} onClick={confirm} disabled={saving}>{saving ? savingLabel ?? "Removing…" : confirmLabel ?? (danger ? "Delete" : "Remove")}</button></div></section></div>;
 }
 
 function ComparisonBars({ label, values }: { label: string; values: { label: string; value: number; formatted: string }[] }) {

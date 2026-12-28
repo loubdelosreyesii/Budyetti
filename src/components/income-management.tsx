@@ -3,6 +3,7 @@
 import { Archive, Check, PencilLine, Plus, Trash2, TrendingUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { SheetHeader } from "@/components/sheet-header";
 import { InteractiveDonut } from "@/components/budget-module";
 import { OneTimeIncomeDialog, OneTimeIncomeList } from "@/components/one-time-income";
 import {
@@ -309,19 +310,19 @@ export function IncomeManagement({
       </section>}
 
       {showIncomeForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeIncomeForm(); }}><section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-income-title">
-        <div className="modal-heading"><div><h2 id="budget-income-title">{incomeDraft.id ? "Edit income source" : "Add income source"}</h2><p>{incomeDraft.id ? `This source is saved in ${incomeDraft.currency}.` : `New sources use your workspace default currency (${defaultCurrency}).`}</p></div><button className="icon-button" onClick={closeIncomeForm} aria-label="Close"><X size={18} /></button></div>
+        <SheetHeader titleId="budget-income-title" title={incomeDraft.id ? "Edit income source" : "Add income source"} description={incomeDraft.id ? `This source is saved in ${incomeDraft.currency}.` : `New sources use your workspace default currency (${defaultCurrency}).`} onCancel={closeIncomeForm} done={{ label: saving ? "Saving…" : "Save", form: "budget-income-form", disabled: saving }} />
         {!incomeDraft.id && kindSwitch}
         {error && <div className="budget-error" role="alert">{error}</div>}
-        <form className="form-stack" onSubmit={(event) => void saveIncome(event)}>
+        <form id="budget-income-form" className="form-stack" onSubmit={(event) => void saveIncome(event)}>
           <label className="form-field">Income name<input required maxLength={100} value={incomeDraft.name} onChange={(event) => setIncomeDraft({ ...incomeDraft, name: event.target.value })} placeholder="Primary salary" /></label>
           <div className="form-grid"><label className="form-field">Income type<select value={incomeDraft.income_type} onChange={(event) => setIncomeDraft({ ...incomeDraft, income_type: event.target.value })}>{incomeTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="form-field">Frequency<select value={incomeDraft.frequency} onChange={(event) => setIncomeDraft({ ...incomeDraft, frequency: event.target.value })}>{incomeFrequencies.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
           <label className="form-field">Amount ({incomeDraft.currency})<input required type="number" min="0.01" step="0.01" value={incomeDraft.amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, amount: event.target.value })} /></label>
-          {hasSavedStartingAmount && <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.starting_amount_enabled} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount_enabled: event.target.checked, starting_amount_month: event.target.checked ? `${currentMonth}-01` : incomeDraft.starting_amount_month })} /> Include a starting budget amount</label>}
+          {hasSavedStartingAmount && <label className="budget-active-toggle"><input className="ios-switch" type="checkbox" checked={incomeDraft.starting_amount_enabled} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount_enabled: event.target.checked, starting_amount_month: event.target.checked ? `${currentMonth}-01` : incomeDraft.starting_amount_month })} /> Include a starting budget amount</label>}
           {hasSavedStartingAmount && incomeDraft.starting_amount_enabled && <label className="form-field">Starting budget amount ({incomeDraft.currency})<input required type="number" min="0" step="0.01" value={incomeDraft.starting_amount} onChange={(event) => setIncomeDraft({ ...incomeDraft, starting_amount: event.target.value, starting_amount_month: `${currentMonth}-01` })} /><small>Available from {monthName(currentMonth)}. Carry-forward adds it once; monthly reset adds it each month.</small></label>}
           <div className="budget-income-projection"><span>Recurring monthly amount</span><strong>{money(monthlyIncomeAmount(Number(incomeDraft.amount) || 0, incomeDraft.frequency), incomeDraft.currency)}</strong><span>Projected available funds · {monthName(currentMonth)}</span><strong>{money(incomeDraftProjection.available, planCurrency)}</strong></div>
           <label className="form-field">Notes<input maxLength={500} value={incomeDraft.notes} onChange={(event) => setIncomeDraft({ ...incomeDraft, notes: event.target.value })} /></label>
-          <label className="budget-active-toggle"><input type="checkbox" checked={incomeDraft.active} onChange={(event) => setIncomeDraft({ ...incomeDraft, active: event.target.checked })} /> Active income source</label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={closeIncomeForm}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save income"}</button></div>
+          <label className="budget-active-toggle"><input className="ios-switch" type="checkbox" checked={incomeDraft.active} onChange={(event) => setIncomeDraft({ ...incomeDraft, active: event.target.checked })} /> Active income source</label>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" onClick={closeIncomeForm}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save income"}</button></div>
         </form>
       </section></div>}
       {oneTimeTarget && <OneTimeIncomeDialog

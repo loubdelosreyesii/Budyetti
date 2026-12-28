@@ -6,29 +6,158 @@
 /* Bottom padding that clears the phone's home indicator. */
 @utility pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 
+/*
+ * Design tokens, after Apple's Human Interface Guidelines.
+ * `--sys-*` tokens carry hand-tuned light values here and dark values in the
+ * `:root.dark` block below. Every colour in app.css reads these
+ * tokens, so the two blocks are the whole dark theme.
+ * Secondary and placeholder labels use Apple's increased-contrast opacities so
+ * text meets WCAG AA (4.5:1) on every grouped background.
+ */
 :root {
-  --accent: #0b6e4f;
-  --positive: #0b6e4f;
-  --positive-dark: #0f664a;
-  --positive-deep: #0b5139;
-  --accent-dark: #0f664a;
-  --accent-deep: #0b5139;
-  --accent-soft: #e6f1ec;
-  --accent-softer: #d3e6dd;
-  --surface: #fcfdfe;
-  --page: #eef2f6;
-  --ink: #0f172b;
-  --muted: #45556c;
-  --line: #d3dce6;
-  --danger: #d70015;
-  --chart-empty: #d3dce6;
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* Grouped backgrounds: page, cards and sheets, inset items. */
+  --sys-bg: #f2f2f7;
+  --sys-bg-elevated: #ffffff;
+  --sys-bg-tertiary: #f2f2f7;
+  /* Labels. */
+  --sys-label: #000000;
+  --sys-label-2: rgba(60,60,67,0.76);
+  --sys-label-3: rgba(60,60,67,0.6);
+  /* Separators and fills. */
+  --sys-separator: rgba(60,60,67,0.29);
+  --sys-separator-opaque: #c6c6c8;
+  --sys-fill: rgba(120,120,128,0.2);
+  --sys-fill-2: rgba(120,120,128,0.16);
+  --sys-fill-3: rgba(120,120,128,0.12);
+  /* Tint: Budyetti green. `-fill` is the background of filled buttons, `on-tint` its label. */
+  --sys-tint: #0b6e4f;
+  --sys-tint-fill: #0b6e4f;
+  --sys-tint-fill-hover: #095a41;
+  --sys-on-tint: #ffffff;
+  --sys-tint-soft: rgba(11,110,79,0.12);
+  /* Switch knobs and text on tinted fills stay white in both themes. */
+  --sys-white: #ffffff;
+  --sys-on-tint-soft: rgba(255,255,255,0.24);
+  /* Selected segment of a segmented control. */
+  --sys-segment-selected: #ffffff;
+  /* Status colours. */
+  --sys-green: #0b6e4f;
+  --sys-red: #d70015;
+  --sys-red-soft: rgba(215,0,21,0.1);
+  --sys-orange: #c93400;
+  --sys-orange-soft: rgba(255,149,0,0.14);
+  --sys-orange-fill: #ff9500;
+  --sys-blue: #0040dd;
+  --sys-blue-soft: rgba(0,122,255,0.12);
+  --sys-purple: #8944ab;
+  --sys-purple-soft: rgba(175,82,222,0.12);
+  /* Borders: a light 1px line for cards and fields, and tinted borders for status. */
+  --sys-border: rgba(60,60,67,0.14);
+  --sys-tint-border: rgba(11,110,79,0.35);
+  --sys-red-border: rgba(215,0,21,0.28);
+  --sys-orange-border: rgba(255,149,0,0.45);
+  /* Bars and sheets. */
+  --sys-material: rgba(249,249,249,0.8);
+  --sys-material-filter: saturate(180%) blur(20px);
+  --sys-dim: rgba(0,0,0,0.4);
+  --sys-shadow: 0 10px 40px rgba(0,0,0,0.16);
+
+  /* Shape and hit areas. */
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --radius-sheet: 14px;
+  --tap: 32px;
+
+  /* Text styles (macOS sizes for mouse and trackpad; touch devices get iOS sizes below). */
+  --font-large-title: 1.625rem;   /* 26 */
+  --font-title-1: 1.375rem;       /* 22 */
+  --font-title-2: 1.0625rem;      /* 17 */
+  --font-title-3: 0.9375rem;      /* 15 */
+  --font-headline: 0.8125rem;     /* 13 */
+  --font-body: 0.8125rem;         /* 13 */
+  --font-callout: 0.8125rem;      /* 13 */
+  --font-subheadline: 0.8125rem;  /* 13 */
+  --font-footnote: 0.8125rem;     /* 13 */
+  --font-caption-1: 0.75rem;      /* 12 */
+  --font-caption-2: 0.75rem;      /* iOS uses 11; Budyetti keeps a 12px floor */
+  --font-system: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  /* Existing names, kept as aliases so older rules follow the system palette. */
+  --accent: var(--sys-tint);
+  --positive: var(--sys-green);
+  --positive-dark: var(--sys-tint);
+  --positive-deep: var(--sys-tint);
+  --accent-dark: var(--sys-tint);
+  --accent-deep: var(--sys-tint);
+  --accent-soft: var(--sys-tint-soft);
+  --accent-softer: var(--sys-tint-soft);
+  --surface: var(--sys-bg-elevated);
+  --page: var(--sys-bg);
+  --ink: var(--sys-label);
+  --muted: var(--sys-label-2);
+  --line: var(--sys-separator-opaque);
+  --danger: var(--sys-red);
+  --chart-empty: var(--sys-fill);
+  --font-sans: var(--font-system);
+}
+
+/* iOS text styles at the default Dynamic Type size, for touch screens. */
+@media (pointer: coarse) {
+  :root {
+    --tap: 44px;
+    --font-large-title: 2.125rem;   /* 34 */
+    --font-title-1: 1.75rem;        /* 28 */
+    --font-title-2: 1.375rem;       /* 22 */
+    --font-title-3: 1.25rem;        /* 20 */
+    --font-headline: 1.0625rem;     /* 17 */
+    --font-body: 1.0625rem;         /* 17 */
+    --font-callout: 1rem;           /* 16 */
+    --font-subheadline: 0.9375rem;  /* 15 */
+  }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --sys-bg: #000000;
+  --sys-bg-elevated: #1c1c1e;
+  --sys-bg-tertiary: #2c2c2e;
+  --sys-label: #ffffff;
+  --sys-label-2: rgba(235,235,245,0.6);
+  --sys-label-3: rgba(235,235,245,0.45);
+  --sys-separator: rgba(84,84,88,0.6);
+  --sys-separator-opaque: #38383a;
+  --sys-fill: rgba(120,120,128,0.36);
+  --sys-fill-2: rgba(120,120,128,0.32);
+  --sys-fill-3: rgba(118,118,128,0.24);
+  --sys-tint: #30c48d;
+  --sys-tint-fill: #17805b;
+  --sys-tint-fill-hover: #1b9068;
+  --sys-on-tint: #ffffff;
+  --sys-tint-soft: rgba(48,196,141,0.18);
+  --sys-segment-selected: #636366;
+  --sys-green: #30c48d;
+  --sys-red: #ff6961;
+  --sys-red-soft: rgba(255,105,97,0.16);
+  --sys-orange: #ffb340;
+  --sys-orange-soft: rgba(255,159,10,0.18);
+  --sys-orange-fill: #ff9f0a;
+  --sys-blue: #409cff;
+  --sys-blue-soft: rgba(10,132,255,0.2);
+  --sys-purple: #da8fff;
+  --sys-purple-soft: rgba(191,90,242,0.2);
+  --sys-border: rgba(84,84,88,0.45);
+  --sys-tint-border: rgba(48,196,141,0.4);
+  --sys-red-border: rgba(255,105,97,0.4);
+  --sys-orange-border: rgba(255,179,64,0.45);
+  --sys-material: rgba(29,29,31,0.8);
+  --sys-dim: rgba(0,0,0,0.6);
+  --sys-shadow: 0 10px 40px rgba(0,0,0,0.5);
 }
 
 @theme inline {
   --color-background: var(--page);
   --color-foreground: var(--ink);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
@@ -38,9 +167,12 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 15px;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: var(--font-body);
   line-height: 1.34;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 /* Element defaults sit in the base layer so Tailwind utilities can override them. */
@@ -48,6 +180,9 @@ body {
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .58; }
 @layer base { a { color: inherit; text-decoration: none; } }
+
+/* One keyboard focus ring for every control. */
+:focus-visible { outline: 2px solid var(--sys-tint); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: no-preference) {
   html:has(.landing-root) { scroll-behavior: smooth; }

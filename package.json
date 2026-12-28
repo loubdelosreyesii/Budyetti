@@ -3,12 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/generate-dark-theme.mjs && next dev",
-    "build": "node scripts/generate-dark-theme.mjs && next build --webpack",
+    "dev": "next dev",
+    "build": "next build --webpack",
     "start": "next start",
-    "theme:dark": "node scripts/generate-dark-theme.mjs",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/grocery-sharing.test.ts src/lib/grocery-sharing-ui.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/expenses.test.ts src/lib/loans.test.ts src/lib/personalization.test.ts src/lib/dashboard-layout.test.ts src/lib/signup-plan.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/statement-extraction.test.ts src/lib/grocery-import.test.ts src/lib/grocery-cart.test.ts src/lib/grocery-sharing.test.ts src/lib/grocery-sharing-ui.test.ts src/lib/cards.test.ts src/lib/budget.test.ts src/lib/budget-ui.test.ts src/lib/expenses.test.ts src/lib/loans.test.ts src/lib/debt-payoff.test.ts src/lib/personalization.test.ts src/lib/dashboard-layout.test.ts src/lib/signup-plan.test.ts src/lib/supabase/config.test.ts src/lib/supabase/auth-errors.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

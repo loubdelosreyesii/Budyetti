@@ -25,12 +25,12 @@ import {
   Maximize2,
   Trash2,
   Archive,
-  ClipboardList,
   ReceiptText,
   Scale,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { CustomizeDashboardDrawer, CustomizeViewButton } from "@/components/customize-dashboard-drawer";
+import { DebtAnalytics } from "@/components/debt-analytics";
 import { defaultDashboardLayout, visibleDashboardTiles, type DashboardLayout, type DashboardTileId } from "@/lib/dashboard-layout";
 import { useDashboardLayout } from "@/lib/use-dashboard-layout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -73,6 +73,7 @@ import type { BudgetData } from "@/lib/use-budget-data";
 import type { Database } from "@/lib/database.types";
 import { cardCycleSummary, cardStatementBreakdown, paymentsForStatement, phpMoney } from "@/lib/cards";
 import { BudgetSetupWizard } from "@/components/budget-setup-wizard";
+import { SheetHeader } from "@/components/sheet-header";
 import {
   ExpenseFormDialog,
   ExpenseList,
@@ -168,6 +169,7 @@ export function BudgetModule({
   nearLimitPercentage,
   username = "",
   cards,
+  statements,
   data,
   loading,
   dataError,
@@ -179,6 +181,7 @@ export function BudgetModule({
   nearLimitPercentage: number;
   username?: string;
   cards: Card[];
+  statements: Database["public"]["Tables"]["statements"]["Row"][];
   data: BudgetData;
   loading: boolean;
   dataError: string;
@@ -948,15 +951,6 @@ export function BudgetModule({
   const displayIncome = isHistorical ? actuals.income : currentIncome;
   const displayUnallocated = roundMoney(displayIncome - allocationTotal);
   const summary = budgetSummary(displayIncome, effectiveAllocationDraft);
-  const allocationPercentage = displayIncome > 0
-    ? allocationTotal / displayIncome * 100
-    : 0;
-  const largestAllocationCategory = data.categories
-    .map((category) => ({
-      name: category.name,
-      amount: Number(effectiveAllocationDraft[category.id]) || 0,
-    }))
-    .sort((left, right) => right.amount - left.amount)[0];
   const monthlySourceRows = data.incomeSources.map((source) => ({
     source,
     monthlyAmount: monthlyIncomeAmount(Number(source.amount), source.frequency),
@@ -1004,6 +998,7 @@ export function BudgetModule({
     allocationRows.map((row) => row.actual).concat(selectedExpenseTotals.uncategorized),
   );
   const displayRemaining = roundMoney(displayIncome - actualSpendingTotal);
+  const remainingPercentage = displayIncome > 0 ? Math.max(0, displayRemaining / displayIncome * 100) : 0;
   const allocationValues = allocationRows.filter((row) => row.amount > 0).map((row) => ({
     value: row.amount,
     color: row.category.color,
@@ -1247,14 +1242,15 @@ export function BudgetModule({
           badge="+100% total"
           subtitle={`Total monthly earnings • ${planIncomeDistribution.length} ${planIncomeDistribution.length === 1 ? "source" : "sources"}`}
         />,
-          "allocated-budget": <BudgetMetric
-          key="allocated-budget"
-          theme="allocated"
-          icon={ClipboardList}
-          label="Allocated"
-          value={money(summary.allocated, actuals.currency)}
-          badge={`${allocationPercentage.toFixed(1)}% allocated`}
-          subtitle={`Planned in budget • ${allocationPercentage.toFixed(1)}% of income`}
+          "remaining-funds": <BudgetMetric
+          key="remaining-funds"
+          theme="remaining"
+          icon={PiggyBank}
+          label="Remaining Funds"
+          value={money(displayRemaining, actuals.currency)}
+          badge={displayRemaining < 0 ? "Overspent" : `${remainingPercentage.toFixed(1)}% left`}
+          subtitle={`After spending • ${remainingPercentage.toFixed(1)}% of income`}
+          over={displayRemaining < 0}
         />,
           "unallocated-income": <BudgetMetric
           key="unallocated-income"
@@ -1270,7 +1266,7 @@ export function BudgetModule({
           key="actual-spending"
           theme="spending"
           icon={ReceiptText}
-          label="Actual spending"
+          label="Actual Spending"
           value={money(actualSpendingTotal, actuals.currency)}
           badge={`${allocationTotal > 0 ? actualSpendingTotal / allocationTotal * 100 > 999 ? "999+" : (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% spent`}
           subtitle={`Recorded expenses • ${allocationTotal > 0 ? (actualSpendingTotal / allocationTotal * 100).toFixed(1) : "0.0"}% of allocated`}
@@ -1498,11 +1494,17 @@ export function BudgetModule({
       </>}
 
 
-      {budgetTab === "analytics" && <section className="panel loan-analytics-placeholder">
-        <TrendingUp size={30} />
-        <h2>Debt Snowball / Analytics</h2>
-        <p>Payoff strategy comparisons and debt analytics are coming soon.</p>
-      </section>}
+      {budgetTab === "analytics" && <DebtAnalytics
+        loans={data.loans}
+        installments={data.loanInstallments}
+        cards={cards}
+        statements={statements}
+        cardPayments={data.cardPayments}
+        currency={planCurrency}
+        monthlyIncome={displayIncome}
+        remainingFunds={displayRemaining}
+        currentDate={currentDate}
+      />}
 
       <CustomizeDashboardDrawer
         open={layoutDraft !== null}
@@ -1542,7 +1544,7 @@ export function BudgetModule({
         const firstPercent = splitEditor.total > 0 ? Number(draftSplit.cutoff1Amount) / splitEditor.total * 100 : 0;
         const secondPercent = splitEditor.total > 0 ? Number(draftSplit.cutoff2Amount) / splitEditor.total * 100 : 0;
         return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSplitEditor(null); }}><section className="modal-card budget-split-modal" role="dialog" aria-modal="true" aria-labelledby="budget-split-title">
-          <div className="modal-heading"><div><h2 id="budget-split-title">Payday Split</h2><p>{splitEditor.label} · {money(splitEditor.total, actuals.currency)}</p></div><button className="icon-button" type="button" onClick={() => setSplitEditor(null)} aria-label="Close"><X size={18} /></button></div>
+          <SheetHeader titleId="budget-split-title" title="Payday Split" description={<>{splitEditor.label} · {money(splitEditor.total, actuals.currency)}</>} onCancel={() => setSplitEditor(null)} done={{ label: "Save", onClick: () => { setCustomAllocationSplit(splitEditor.id, splitEditor.total, cutoff1Amount); setSplitEditor(null); } }} />
           <div className="budget-split-presets" role="group" aria-label="Split presets">
             <button type="button" onClick={() => setSplitEditor({ ...splitEditor, cutoff1Amount: splitEditor.total.toFixed(2) })}>100% 1st</button>
             <button type="button" onClick={() => setSplitEditor({ ...splitEditor, cutoff1Amount: "0" })}>100% 2nd</button>
@@ -1554,12 +1556,12 @@ export function BudgetModule({
             <label className="form-field">2nd Cutoff ({secondPercent.toFixed(1)}%)<input type="number" min="0" step="0.01" readOnly value={draftSplit.cutoff2Amount} /></label>
           </div>
           <p className="budget-split-total">Total remains <strong>{money(splitEditor.total, actuals.currency)}</strong></p>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setSplitEditor(null)}>Cancel</button><button type="button" className="button primary" onClick={() => { setCustomAllocationSplit(splitEditor.id, splitEditor.total, cutoff1Amount); setSplitEditor(null); }}>Save Split</button></div>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" onClick={() => setSplitEditor(null)}>Cancel</button><button type="button" className="button primary" onClick={() => { setCustomAllocationSplit(splitEditor.id, splitEditor.total, cutoff1Amount); setSplitEditor(null); }}>Save Split</button></div>
         </section></div>;
       })()}
 
       {showPaydayManager && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPaydayManager(false); }}><section className="modal-card budget-payday-modal" role="dialog" aria-modal="true" aria-labelledby="budget-payday-title">
-        <div className="modal-heading"><div><h2 id="budget-payday-title">Manage Paydays</h2><p>Assign income sources to the cutoff that funds the allocation.</p></div><button className="icon-button" type="button" onClick={() => setShowPaydayManager(false)} aria-label="Close"><X size={18} /></button></div>
+        <SheetHeader titleId="budget-payday-title" title="Manage Paydays" description="Assign income sources to the cutoff that funds the allocation." onCancel={() => setShowPaydayManager(false)} cancelLabel="Close" done={{ label: "Done", onClick: () => setShowPaydayManager(false) }} />
         <div className="budget-payday-editors">{paydayCutoffs.map((cutoff, index) => <section key={cutoff.key}>
           <label className="form-field">Cutoff label<input maxLength={40} value={cutoff.label} onChange={(event) => setPaydayDraftState({ month: selectedMonth, values: paydayCutoffs.map((row) => row.key === cutoff.key ? { ...row, label: event.target.value } : row) })} /></label>
           <div className="form-grid">
@@ -1570,7 +1572,7 @@ export function BudgetModule({
           <span className="budget-payday-total">Estimated income <strong>{money(index === 0 ? cutoffIncomes.cutoff1 : cutoffIncomes.cutoff2, actuals.currency)}</strong></span>
         </section>)}</div>
         <p className="budget-reference-note">Unassigned income and carry-forward funds are divided evenly between cutoffs.</p>
-        <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setPaydayDraftState({ month: "", values: [] })}>Reset</button><button type="button" className="button primary" onClick={() => setShowPaydayManager(false)}>Done</button></div>
+        <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setPaydayDraftState({ month: "", values: [] })}>Reset</button><button type="button" className="button primary sheet-desktop-only" onClick={() => setShowPaydayManager(false)}>Done</button></div>
       </section></div>}
 
       {deleteSubcategoryTarget && <SubcategoryDeleteDialog
@@ -1604,13 +1606,13 @@ export function BudgetModule({
       />}
 
       {showCategoryForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCategoryForm(false); }}><section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="budget-category-title">
-        <div className="modal-heading"><div><h2 id="budget-category-title">{categoryDraft.id ? "Edit budget category" : "Add budget category"}</h2><p>Category changes apply to the current and future plans.</p></div><button className="icon-button" onClick={() => setShowCategoryForm(false)} aria-label="Close"><X size={18} /></button></div>
-        <form className="form-stack" onSubmit={(event) => void saveCategory(event)}>
+        <SheetHeader titleId="budget-category-title" title={categoryDraft.id ? "Edit budget category" : "Add budget category"} description="Category changes apply to the current and future plans." onCancel={() => setShowCategoryForm(false)} done={{ label: saving ? "Saving…" : "Save", form: "budget-category-form", disabled: saving }} />
+        <form id="budget-category-form" className="form-stack" onSubmit={(event) => void saveCategory(event)}>
           <label className="form-field">Category name<input required maxLength={80} value={categoryDraft.name} onChange={(event) => setCategoryDraft({ ...categoryDraft, name: event.target.value })} /></label>
           <label className="form-field">Color<input type="color" value={categoryDraft.color} onChange={(event) => setCategoryDraft({ ...categoryDraft, color: event.target.value })} /></label>
           <fieldset className="budget-icon-picker"><legend>Icon</legend><div>{iconOptions.map(([value, label]) => <button key={value} className={categoryDraft.icon === value ? "selected" : ""} type="button" aria-pressed={categoryDraft.icon === value} aria-label={`Use ${label} icon`} title={label} onClick={() => setCategoryDraft({ ...categoryDraft, icon: value })}><IconForCategory name={value} /><span>{label}</span></button>)}</div></fieldset>
           <label className="form-field">Notes<input maxLength={500} value={categoryDraft.notes} onChange={(event) => setCategoryDraft({ ...categoryDraft, notes: event.target.value })} /></label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowCategoryForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save category"}</button></div>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" onClick={() => setShowCategoryForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save category"}</button></div>
         </form>
       </section></div>}
 
@@ -1765,7 +1767,7 @@ function CloseBudgetDialog({
         <div><span>Actual spending</span><strong>{money(actualSpending, currency)}</strong></div>
       </div>
       <label className="budget-active-toggle">
-        <input type="checkbox" checked={carryForward} onChange={(event) => onCarryForwardChange(event.target.checked)} />
+        <input className="ios-switch" type="checkbox" checked={carryForward} onChange={(event) => onCarryForwardChange(event.target.checked)} />
         Carry forward unallocated funds
       </label>
       {error && <p className="budget-category-delete-error" role="alert">{error}</p>}
@@ -1826,7 +1828,7 @@ function CategoryDeleteDialog({
     : `Remove ${categories.length} custom categories?`;
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) onCancel(); }}>
-    <section ref={dialogRef} className="modal-card delete-modal budget-category-delete" role="alertdialog" aria-modal="true" aria-labelledby="category-delete-title" aria-describedby="category-delete-description">
+    <section ref={dialogRef} className="modal-card delete-modal budget-category-delete ios-alert" role="alertdialog" aria-modal="true" aria-labelledby="category-delete-title" aria-describedby="category-delete-description">
       <div className="budget-category-delete-heading">
         <span aria-hidden="true"><Trash2 size={18} /></span>
         <div><h2 id="category-delete-title">{title}</h2><p id="category-delete-description">{singleCategory
@@ -1888,7 +1890,7 @@ function SubcategoryDeleteDialog({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onCancel]);
 
-  return <div className="modal-backdrop" role="presentation"><section ref={dialogRef} className="modal-card delete-modal budget-subcategory-delete" role="alertdialog" aria-modal="true" aria-labelledby="subcategory-delete-title" aria-describedby="subcategory-delete-description">
+  return <div className="modal-backdrop" role="presentation"><section ref={dialogRef} className="modal-card delete-modal budget-subcategory-delete ios-alert" role="alertdialog" aria-modal="true" aria-labelledby="subcategory-delete-title" aria-describedby="subcategory-delete-description">
     <div className="modal-heading"><div><h2 id="subcategory-delete-title">Remove {name}?</h2><p id="subcategory-delete-description">Its {money(allocation, currency)} allocation will be removed, and the {parentName} totals will be recalculated from the remaining subcategories.</p></div><button className="icon-button" onClick={onCancel} aria-label="Close"><X size={18} /></button></div>
     <div className="modal-actions"><button ref={cancelRef} className="button secondary" type="button" onClick={onCancel}>Cancel</button><button className="button danger-button" type="button" onClick={onConfirm}>Remove Subcategory</button></div>
   </section></div>;
@@ -2275,7 +2277,7 @@ function BudgetMetric({
   subtitle,
   over = false,
 }: {
-  theme: "income" | "allocated" | "unallocated" | "spending";
+  theme: "income" | "remaining" | "unallocated" | "spending";
   icon: typeof WalletCards;
   label: string;
   value: string;

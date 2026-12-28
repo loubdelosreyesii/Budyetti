@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { SheetHeader } from "@/components/sheet-header";
 import {
   amortizationPayment,
   cutoffForPaymentDay,
@@ -551,8 +552,8 @@ export function LoanManagement({
 
     {paymentTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closePayment(); }}>
       <section className="modal-card loan-payment-modal" role="dialog" aria-modal="true" aria-labelledby="loan-payment-title">
-        <div className="modal-heading"><div><h2 id="loan-payment-title">Mark installment as paid</h2><p>Choose the income source that pays for it.</p></div><button className="icon-button" type="button" disabled={payingInstallment} onClick={closePayment} aria-label="Close"><X size={18} /></button></div>
-        <form className="form-stack" onSubmit={(event) => { event.preventDefault(); void changeInstallment(paymentTarget, true, paymentSource?.source.id ?? null); }}>
+        <SheetHeader titleId="loan-payment-title" title="Mark installment as paid" description="Choose the income source that pays for it." onCancel={closePayment} cancelDisabled={payingInstallment} done={{ label: payingInstallment ? "Saving…" : "Confirm", form: "loan-payment-form", disabled: payingInstallment || (paymentSources.length > 0 && !paymentSource) }} />
+        <form id="loan-payment-form" className="form-stack" onSubmit={(event) => { event.preventDefault(); void changeInstallment(paymentTarget, true, paymentSource?.source.id ?? null); }}>
           <div className="loan-payment-summary"><span><strong>{paymentLoan?.name}</strong><small>Installment #{paymentTarget.installment_number} · Due {dateLabel(paymentTarget.due_date)}</small></span><b>{money(paymentAmount, currency)}</b></div>
           {paymentSources.length
             ? <fieldset className="loan-payment-sources" disabled={payingInstallment}><legend>Income source</legend>{paymentSources.map(({ source, remaining }) => <label key={source.id} className={source.id === paymentSourceId ? "chosen" : undefined}>
@@ -563,15 +564,15 @@ export function LoanManagement({
           {paymentSource && <p className="loan-payment-after">Left in {paymentSource.source.name} after this payment <strong>{money(remainingAfterPayment, currency)}</strong></p>}
           {paymentSource && remainingAfterPayment < 0 && <p className="loan-payment-warning" role="status">{paymentSource.source.name} is short by {money(-remainingAfterPayment, currency)} this month. You can still confirm if you paid with other money.</p>}
           {error && <p className="budget-error" role="alert">{error}</p>}
-          <div className="modal-actions"><button type="button" className="button secondary" disabled={payingInstallment} onClick={closePayment}>Cancel</button><button type="submit" className="button primary" disabled={payingInstallment || (paymentSources.length > 0 && !paymentSource)}>{payingInstallment ? "Saving…" : paymentSources.length ? "Confirm payment" : "Mark as paid without deducting"}</button></div>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" disabled={payingInstallment} onClick={closePayment}>Cancel</button><button type="submit" className="button primary" disabled={payingInstallment || (paymentSources.length > 0 && !paymentSource)}>{payingInstallment ? "Saving…" : paymentSources.length ? "Confirm payment" : "Mark as paid without deducting"}</button></div>
         </form>
       </section>
     </div>}
 
     {showForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setShowForm(false); }}>
       <section className="modal-card loan-modal" role="dialog" aria-modal="true" aria-labelledby="loan-form-title">
-        <div className="modal-heading"><div><h2 id="loan-form-title">{draft.id ? "Edit loan" : "Add loan"}</h2><p>The recurring schedule will be generated from these terms.</p></div><button className="icon-button" disabled={saving} onClick={() => setShowForm(false)} aria-label="Close"><X size={18} /></button></div>
-        <form className="form-stack" onSubmit={(event) => void saveLoan(event)}>
+        <SheetHeader titleId="loan-form-title" title={draft.id ? "Edit loan" : "Add loan"} description="The recurring schedule will be generated from these terms." onCancel={() => setShowForm(false)} cancelDisabled={saving} done={{ label: saving ? "Saving…" : draft.id ? "Save" : "Add", form: "loan-form", disabled: saving }} />
+        <form id="loan-form" className="form-stack" onSubmit={(event) => void saveLoan(event)}>
           <label className="form-field">Loan Name<input required maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="e.g. MG ZS Car Loan" /></label>
           <div className="form-grid">
             <label className="form-field">Principal Loan Amount ({currency})<input required type="number" min="0.01" step="0.01" value={draft.principalAmount} onChange={(event) => { const next = { ...draft, principalAmount: event.target.value }; setDraft({ ...next, monthlyPayment: calculatedPayment(next).toString() }); }} /></label>
@@ -584,12 +585,12 @@ export function LoanManagement({
           <label className="form-field">Installments already paid<input required type="number" min="0" max={draft.durationMonths} step="1" value={draft.alreadyPaid} onChange={(event) => setDraft({ ...draft, alreadyPaid: event.target.value })} /><small role="status">{paymentsToUndo > 0
             ? `${draftPaidCount ? `Installments after #${draftPaidCount}` : "All installments"} will go back to unpaid, and their payment dates will be removed.`
             : draft.id ? "Change this to correct how many installments are paid." : "Use this for an existing loan imported mid-term."}</small></label>
-          <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoCreateCategory} onChange={(event) => setDraft({ ...draft, autoCreateCategory: event.target.checked, linkedCategoryId: event.target.checked ? "" : draft.linkedCategoryId })} /> Auto-create a Budget Plan category</label>
+          <label className="budget-active-toggle"><input className="ios-switch" type="checkbox" checked={draft.autoCreateCategory} onChange={(event) => setDraft({ ...draft, autoCreateCategory: event.target.checked, linkedCategoryId: event.target.checked ? "" : draft.linkedCategoryId })} /> Auto-create a Budget Plan category</label>
           {!draft.autoCreateCategory && <label className="form-field">Linked Budget Category<select value={draft.linkedCategoryId} onChange={(event) => setDraft({ ...draft, linkedCategoryId: event.target.value })}><option value="">Not linked</option>{data.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
-          <label className="budget-active-toggle"><input type="checkbox" checked={draft.autoSyncBudget} onChange={(event) => setDraft({ ...draft, autoSyncBudget: event.target.checked })} /> Automatically sync monthly installment to Budget Plan allocation</label>
+          <label className="budget-active-toggle"><input className="ios-switch" type="checkbox" checked={draft.autoSyncBudget} onChange={(event) => setDraft({ ...draft, autoSyncBudget: event.target.checked })} /> Automatically sync monthly installment to Budget Plan allocation</label>
           <label className="form-field">Loan Status<select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as Loan["status"] })}><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="PAID_OFF">Paid off</option></select></label>
           {error && <p className="budget-inline-error" role="alert">{error}</p>}
-          <div className="modal-actions"><button type="button" className="button secondary" disabled={saving} onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : draft.id ? "Save changes" : "Add loan"}</button></div>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" disabled={saving} onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : draft.id ? "Save changes" : "Add loan"}</button></div>
         </form>
       </section>
     </div>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilLine, Trash2, X } from "lucide-react";
+import { PencilLine, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { roundMoney, type BudgetCategory, type BudgetExpense, type BudgetSubcategory } from "@/lib/budget";
 import { money, monthName } from "@/lib/budget-format";
@@ -14,6 +14,7 @@ import {
   type PaymentMethod,
 } from "@/lib/expenses";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { SheetHeader } from "@/components/sheet-header";
 
 const deletedCategoryFilter = "deleted";
 
@@ -128,8 +129,8 @@ export function ExpenseFormDialog({
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <section className="modal-card budget-modal" role="dialog" aria-modal="true" aria-labelledby="expense-form-title">
-      <div className="modal-heading"><div><h2 id="expense-form-title">{expense ? "Edit expense" : "Add expense"}</h2><p>Saved to your account right away.</p></div><button className="icon-button" type="button" disabled={saving} onClick={close} aria-label="Close"><X size={18} /></button></div>
-      <form className="form-stack" onSubmit={(event) => void save(event)}>
+      <SheetHeader titleId="expense-form-title" title={expense ? "Edit expense" : "Add expense"} description="Saved to your account right away." onCancel={close} cancelDisabled={saving} done={{ label: saving ? "Saving…" : expense ? "Save" : "Add", form: "expense-form", disabled: saving }} />
+      <form id="expense-form" className="form-stack" onSubmit={(event) => void save(event)}>
         <label className="form-field">Amount ({currency})<input autoFocus required type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
         {remaining !== null && remaining > 0 && <button className="text-button expense-use-remaining" type="button" onClick={() => setAmount(String(remaining))}>Use remaining {money(remaining, currency)}</button>}
         <div className="form-grid">
@@ -149,7 +150,7 @@ export function ExpenseFormDialog({
         <label className="form-field">Note<input maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional" /></label>
         <p className="budget-info">Don&apos;t add credit card purchases here. They count when you record the card payment.</p>
         {error && <div className="budget-error" role="alert">{error}</div>}
-        <div className="modal-actions"><button type="button" className="button secondary" disabled={saving} onClick={close}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : expense ? "Save changes" : "Add expense"}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" disabled={saving} onClick={close}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : expense ? "Save changes" : "Add expense"}</button></div>
       </form>
     </section>
   </div>;
@@ -305,14 +306,14 @@ export function LegacyImportDialog({
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="legacy-import-title">
-      <div className="modal-heading"><div><h2 id="legacy-import-title">Move your saved spending</h2><p>Each total becomes one expense that you can edit or delete later.</p></div><button className="icon-button" type="button" disabled={saving} onClick={close} aria-label="Close"><X size={18} /></button></div>
+      <SheetHeader titleId="legacy-import-title" title="Move your saved spending" description="Each total becomes one expense that you can edit or delete later." onCancel={close} cancelDisabled={saving} cancelLabel="Not now" done={{ label: saving ? "Moving…" : "Move", onClick: () => void importRows(), disabled: saving }} />
       <div className="form-stack">
         <ul className="legacy-import-rows">{rows.map((row) => <li key={row.importKey}><span>{row.label}<small>{monthName(row.month)}</small></span><b>{money(row.amount, row.currency)}</b></li>)}</ul>
         {skipped.length > 0 && <details><summary>{skipped.length} {skipped.length === 1 ? "amount" : "amounts"} will not be moved</summary>
           <ul className="legacy-import-rows">{skipped.map((row, index) => <li key={`${row.month}-${index}`}><span>{row.label}<small>{monthName(row.month)} · {row.reason}</small></span><b>{money(row.amount, row.currency)}</b></li>)}</ul>
         </details>}
         {error && <div className="budget-error" role="alert">{error}</div>}
-        <div className="modal-actions"><button type="button" className="button secondary" disabled={saving} onClick={close}>Not now</button><button type="button" className="button primary" disabled={saving} onClick={() => void importRows()}>{saving ? "Moving…" : `Move ${rows.length} ${rows.length === 1 ? "amount" : "amounts"}`}</button></div>
+        <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" disabled={saving} onClick={close}>Not now</button><button type="button" className="button primary" disabled={saving} onClick={() => void importRows()}>{saving ? "Moving…" : `Move ${rows.length} ${rows.length === 1 ? "amount" : "amounts"}`}</button></div>
       </div>
     </section>
   </div>;

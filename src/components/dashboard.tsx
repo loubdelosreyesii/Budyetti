@@ -35,6 +35,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { GroceryModule } from "@/components/grocery-module";
 import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
 import { IncomeManagement } from "@/components/income-management";
+import { SheetHeader } from "@/components/sheet-header";
 import { LoanManagement } from "@/components/loan-management";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
@@ -757,6 +758,8 @@ export function Dashboard({
     { id: "groceries", title: "Groceries", icon: ShoppingBasket },
     { id: "settings", title: "Settings", icon: Settings },
   ];
+  // An iOS tab bar holds at most five tabs; on phones Settings opens from the top bar.
+  const mobileNavItems = navItems.filter((item) => item.id !== "settings");
 
   return (
     <div className="app-shell">
@@ -795,7 +798,9 @@ export function Dashboard({
             <span className="private-pill"><span /> Private workspace</span>
             <ThemeToggle />
             <button className="icon-button" aria-label="Help" title="Help"><CircleHelp size={18} /></button>
-            {!previewMode && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => setConfirmSignOut(true)}><LogOut size={18} /></button>}
+            {/* Phones only: Settings leaves the tab bar (iOS allows five tabs) and opens from here. */}
+            <button className={`icon-button topbar-settings ${tab === "settings" ? "active" : ""}`} aria-label="Settings" title="Settings" aria-current={tab === "settings" ? "page" : undefined} onClick={() => { setTab("settings"); setError(""); }}><Settings size={18} /></button>
+            {!previewMode && <button className="icon-button topbar-sign-out" aria-label="Sign out" title="Sign out" onClick={() => setConfirmSignOut(true)}><LogOut size={18} /></button>}
           </div>
         </header>
 
@@ -981,6 +986,7 @@ export function Dashboard({
             </label><button className="button primary" type="submit" disabled={settingsSaving}>{settingsSaving ? "Saving…" : "Save settings"}</button></form>
           </section>
           <section className="panel settings-panel"><div className="section-title"><ShieldCheck size={18} /><h2>Privacy & data</h2></div><ul className="privacy-list"><li><Check size={16} /> Statement files are read on your own device and never sent to us.</li><li><Check size={16} /> Only statement and transaction details you review and confirm are saved.</li><li><Check size={16} /> Full credit-card numbers and CVV are never requested.</li><li><Check size={16} /> Budyetti is designed so that other users cannot see your records, except grocery lists you share.</li></ul></section>
+          {!previewMode && <section className="panel settings-panel settings-sign-out"><button type="button" className="settings-sign-out-button" onClick={() => setConfirmSignOut(true)}><LogOut size={18} /> Sign out</button></section>}
         </div>}
 
         {tab === "groceries" && <GroceryModule
@@ -1020,6 +1026,7 @@ export function Dashboard({
           nearLimitPercentage={nearLimitPercentage}
           username={username}
           cards={cards}
+          statements={statements}
           data={budgetData}
           loading={budget.loading}
           dataError={budget.error}
@@ -1027,18 +1034,18 @@ export function Dashboard({
         />}
       </main>
 
-      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); }}><Icon size={20} /><span>{title}</span></button>)}</nav>
+      <nav className="mobile-nav" aria-label="Mobile navigation">{mobileNavItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setError(""); }}><Icon size={24} /><span>{title}</span></button>)}</nav>
 
       {showCardForm && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowCardForm(false); }}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="card-form-title">
-        <div className="modal-heading"><div><h2 id="card-form-title">{editingCard ? "Edit card" : "Add a card"}</h2><p>Card number and CVV are not needed.</p></div><button className="icon-button" onClick={() => setShowCardForm(false)} aria-label="Close"><X size={18} /></button></div>
-        <form className="form-stack" onSubmit={saveCard}>
+        <SheetHeader titleId="card-form-title" title={editingCard ? "Edit card" : "Add a card"} description="Card number and CVV are not needed." onCancel={() => setShowCardForm(false)} done={{ label: savingCard ? "Saving…" : "Save", form: "card-form", disabled: savingCard }} />
+        <form id="card-form" className="form-stack" onSubmit={saveCard}>
           <div className="form-grid"><label className="form-field">Card name<input required maxLength={80} value={cardDraft.name} onChange={(event) => setCardDraft({ ...cardDraft, name: event.target.value })} placeholder="e.g. Everyday Rewards" /></label><label className="form-field">Issuer / bank<input required maxLength={80} value={cardDraft.issuer} onChange={(event) => setCardDraft({ ...cardDraft, issuer: event.target.value })} placeholder="Bank or issuer" /></label>
             <label className="form-field">Network<select value={cardDraft.network} onChange={(event) => setCardDraft({ ...cardDraft, network: event.target.value })}>{["Visa", "Mastercard", "American Express", "Discover", "JCB", "Other"].map((item) => <option key={item}>{item}</option>)}</select></label><label className="form-field">Currency<select value={cardDraft.currency} onChange={(event) => setCardDraft({ ...cardDraft, currency: event.target.value })}>{currencies.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
             <label className="form-field">Credit limit<input type="number" min="0" step="0.01" value={cardDraft.credit_limit} onChange={(event) => setCardDraft({ ...cardDraft, credit_limit: event.target.value })} placeholder="Optional" /></label><label className="form-field">APR (%)<input type="number" min="0" max="100" step="0.01" value={cardDraft.apr} onChange={(event) => setCardDraft({ ...cardDraft, apr: event.target.value })} placeholder="Optional" /></label>
             <label className="form-field">Billing cycle start day<input type="number" min="1" max="31" value={cardDraft.billing_cycle_start_day} onChange={(event) => setCardDraft({ ...cardDraft, billing_cycle_start_day: event.target.value })} placeholder="Optional" /></label><label className="form-field">Payment due day<input type="number" min="1" max="31" value={cardDraft.payment_due_day} onChange={(event) => setCardDraft({ ...cardDraft, payment_due_day: event.target.value })} placeholder="Optional" /></label>
           </div>
           <p className="privacy-hint"><LockKeyhole size={15} /> Never enter a full card number, security code, PIN, or online-banking password.</p>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setShowCardForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={savingCard}>{savingCard ? "Saving…" : editingCard ? "Save changes" : "Save card"}</button></div>
+          <div className="modal-actions sheet-desktop-only"><button type="button" className="button secondary" onClick={() => setShowCardForm(false)}>Cancel</button><button type="submit" className="button primary" disabled={savingCard}>{savingCard ? "Saving…" : editingCard ? "Save changes" : "Save card"}</button></div>
         </form>
       </section></div>}
 
@@ -1086,8 +1093,8 @@ export function Dashboard({
         <div className="modal-actions"><button className="button secondary" onClick={() => setDeleteTarget(null)}>Cancel</button><button className={`button ${deleteMode === "permanent" ? "danger-button" : "primary"}`} onClick={deleteCard} disabled={deleteMode === "permanent" && typedCardName !== deleteTarget.name}>{deleteMode === "permanent" ? "Delete permanently" : "Move to Recently deleted"}</button></div>
       </section></div>}
 
-      {confirmSignOut && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setConfirmSignOut(false); }}><section className="modal-card delete-modal" role="dialog" aria-modal="true" aria-labelledby="sign-out-title">
-        <div className="modal-heading"><div><h2 id="sign-out-title">Log out?</h2><p>You’ll need to sign in again to see your workspace.</p></div><button className="icon-button" onClick={() => setConfirmSignOut(false)} disabled={signingOut} aria-label="Close"><X size={18} /></button></div>
+      {confirmSignOut && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setConfirmSignOut(false); }}><section className="modal-card delete-modal ios-alert" role="alertdialog" aria-modal="true" aria-labelledby="sign-out-title" aria-describedby="sign-out-description">
+        <div className="modal-heading"><div><h2 id="sign-out-title">Log out?</h2><p id="sign-out-description">You’ll need to sign in again to see your workspace.</p></div><button className="icon-button" onClick={() => setConfirmSignOut(false)} disabled={signingOut} aria-label="Close"><X size={18} /></button></div>
         <div className="modal-actions"><button className="button secondary" autoFocus onClick={() => setConfirmSignOut(false)} disabled={signingOut}>Cancel</button><button className="button primary" onClick={() => void confirmLogOut()} disabled={signingOut}>{signingOut ? "Logging out…" : "Log out"}</button></div>
       </section></div>}
     </div>

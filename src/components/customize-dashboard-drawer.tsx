@@ -5,7 +5,7 @@ import {
   ChartBar,
   ChartColumn,
   ChartPie,
-  ClipboardList,
+  PiggyBank,
   Donut,
   GripVertical,
   LayoutGrid,
@@ -34,7 +34,7 @@ import {
 
 const TILE_ICONS: Record<DashboardTileId, typeof WalletCards> = {
   "available-income": WalletCards,
-  "allocated-budget": ClipboardList,
+  "remaining-funds": PiggyBank,
   "unallocated-income": Scale,
   "actual-spending": ReceiptText,
   "income-distribution": ChartPie,
