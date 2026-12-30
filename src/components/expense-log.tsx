@@ -6,6 +6,8 @@ import { roundMoney, type BudgetCategory, type BudgetExpense, type BudgetSubcate
 import { money, monthName } from "@/lib/budget-format";
 import {
   importedExpenseNote,
+  isPaymentMethod,
+  LAST_PAYMENT_METHOD_KEY,
   localDate,
   paymentMethods,
   validateExpenseDraft,
@@ -51,10 +53,13 @@ export function ExpenseFormDialog({
   subcategories,
   currencyForMonth,
   remainingFor,
+  quickCategoryIds = [],
   onClose,
   onSaved,
 }: {
   target: ExpenseFormTarget;
+  /** Most-used categories, shown as one-tap chips above the form (Quick-add). */
+  quickCategoryIds?: string[];
   /** Categories that can take a logged expense. */
   categories: BudgetCategory[];
   subcategories: BudgetSubcategory[];
@@ -69,7 +74,18 @@ export function ExpenseFormDialog({
   const [categoryId, setCategoryId] = useState(target.categoryId);
   const [subcategoryId, setSubcategoryId] = useState(target.subcategoryId);
   const [spentAt, setSpentAt] = useState(target.spentAt);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(expense?.payment_method ?? "cash");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(() => {
+    if (expense) return expense.payment_method;
+    try {
+      const saved = window.localStorage.getItem(LAST_PAYMENT_METHOD_KEY);
+      return isPaymentMethod(saved) ? saved : "cash";
+    } catch {
+      return "cash";
+    }
+  });
+  const quickCategories = quickCategoryIds
+    .map((id) => categories.find((category) => category.id === id))
+    .filter((category): category is BudgetCategory => Boolean(category));
   const [notes, setNotes] = useState(expense?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -118,6 +134,11 @@ export function ExpenseFormDialog({
         ? await supabase.from("budget_expenses").update(values).eq("id", expense.id).select("id").single()
         : await supabase.from("budget_expenses").insert({ ...values, user_id: await signedInUserId(supabase) });
       if (saveError) throw new Error(saveError.message);
+      try {
+        window.localStorage.setItem(LAST_PAYMENT_METHOD_KEY, paymentMethod);
+      } catch {
+        // Remembering the method is a convenience; the expense is already saved.
+      }
       await onSaved(`${money(values.amount, currency)} ${expense ? "updated" : "added"} in ${category.name} for ${monthName(spentAt.slice(0, 7))}.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The expense could not be saved. Try again.");
@@ -133,6 +154,9 @@ export function ExpenseFormDialog({
       <form id="expense-form" className="form-stack" onSubmit={(event) => void save(event)}>
         <label className="form-field">Amount ({currency})<input autoFocus required type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
         {remaining !== null && remaining > 0 && <button className="text-button expense-use-remaining" type="button" onClick={() => setAmount(String(remaining))}>Use remaining {money(remaining, currency)}</button>}
+        {quickCategories.length > 0 && <div className="expense-category-chips" role="group" aria-label="Frequent categories">
+          {quickCategories.map((category) => <button key={category.id} type="button" className={category.id === categoryId ? "selected" : ""} aria-pressed={category.id === categoryId} onClick={() => { setCategoryId(category.id); setSubcategoryId(""); }}>{category.name}</button>)}
+        </div>}
         <div className="form-grid">
           <label className="form-field">Category<select required value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSubcategoryId(""); }}>
             <option value="">Choose a category</option>

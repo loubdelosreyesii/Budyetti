@@ -75,6 +75,20 @@ test("a saved Allocated card becomes Remaining Funds in the same place", () => {
   ]);
 });
 
+test("the Highlights section is on by default and added to layouts saved before it existed", () => {
+  assert.deepEqual(visibleDashboardTiles(defaultDashboardLayout(), "highlights"), ["getting-started", "health-score", "insights"]);
+  const saved = normalizeDashboardLayout({
+    sections: { summary: [{ id: "available-income", visible: false }] },
+  });
+  assert.deepEqual(saved.sections.highlights, [
+    { id: "getting-started", visible: true },
+    { id: "health-score", visible: true },
+    { id: "insights", visible: true },
+  ]);
+  const hidden = normalizeDashboardLayout({ sections: { highlights: [{ id: "insights", visible: false }] } });
+  assert.deepEqual(visibleDashboardTiles(hidden, "highlights"), ["getting-started", "health-score"]);
+});
+
 test("toggles visibility and reorders within a section", () => {
   let layout = setDashboardTileVisibility(defaultDashboardLayout(), "charts", "budget-allocation", false);
   assert.deepEqual(visibleDashboardTiles(layout, "charts"), ["income-distribution", "income-vs-budget"]);

@@ -48,7 +48,66 @@ export function validateExpenseDraft(
   return "";
 }
 
-export type LegacyMonth = { key: string; month: string; values: Record<string, string> };
+/**
+ * Card and loan categories are counted from their own records, so they take no logged
+ * expenses. `loanCategoryIds` are the categories an active, budget-synced loan feeds.
+ */
+export function acceptsExpenses(
+  category: Pick<BudgetCategory, "id" | "system_key">,
+  loanCategoryIds: ReadonlySet<string>,
+) {
+  return category.system_key !== "credit_cards" && !loanCategoryIds.has(category.id);
+}
+
+/** The currency of the month's saved plan, or the user's default when there is none. */
+export function planCurrencyForMonth(
+  plans: readonly { plan_month: string; currency: string }[],
+  month: string,
+  fallback: string,
+) {
+  return plans.find((plan) => plan.plan_month.slice(0, 7) === month)?.currency ?? fallback;
+}
+
+function daysBefore(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The categories used most in the last `days` days, most used first, so Quick-add can
+ * offer them as one-tap chips. Ties go to the category used most recently.
+ */
+export function frequentCategoryIds(
+  expenses: readonly Pick<BudgetExpense, "category_id" | "spent_at">[],
+  acceptedIds: Iterable<string>,
+  today: string,
+  limit = 6,
+  days = 60,
+) {
+  const accepted = new Set(acceptedIds);
+  const since = daysBefore(today, days);
+  const stats = new Map<string, { count: number; last: string }>();
+  for (const expense of expenses) {
+    const id = expense.category_id;
+    if (!id || !accepted.has(id) || expense.spent_at < since || expense.spent_at > today) continue;
+    const row = stats.get(id) ?? { count: 0, last: "" };
+    row.count += 1;
+    if (expense.spent_at > row.last) row.last = expense.spent_at;
+    stats.set(id, row);
+  }
+  return [...stats.entries()]
+    .sort((left, right) => right[1].count - left[1].count || right[1].last.localeCompare(left[1].last))
+    .slice(0, limit)
+    .map(([id]) => id);
+}
+
+export const LAST_PAYMENT_METHOD_KEY = "budyetti:last-payment-method";
+
+export function isPaymentMethod(value: unknown): value is PaymentMethod {
+  return paymentMethods.some((method) => method.value === value);
+}
+
+export type LegacyMonth ={ key: string; month: string; values: Record<string, string> };
 
 /** Reads the Actual Spent totals that older versions kept only in this browser. */
 export function readLegacyActuals(

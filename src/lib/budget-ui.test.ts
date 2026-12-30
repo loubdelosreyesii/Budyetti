@@ -26,7 +26,7 @@ const dashboard = readFileSync("src/components/dashboard.tsx", "utf8");
 const loansRoute = readFileSync("src/app/loans/page.tsx", "utf8");
 
 test("category budget exposes accessible table and expandable card controls", () => {
-  assert.match(component, /<table className=\{`budget-category-table cutoff-view-\$\{cutoffView\}`\}>/);
+  assert.match(component, /<table className="budget-category-table">/);
   assert.match(component, /<caption className="sr-only">/);
   assert.match(component, /<th scope="col">Category \/ Subcategory<\/th>/);
   assert.match(component, /aria-expanded=\{expandedCategories\.has\(category\.id\)\}/);
@@ -276,16 +276,13 @@ test("budget charts expose accessible expanded views", () => {
 
 test("budget plan exposes payday cutoff filters, split controls, and compact mobile save summary", () => {
   const categoryBudgetStart = component.indexOf('<h2>Category Budget</h2>');
-  const cutoffOverviewStart = component.indexOf('className={`budget-cutoff-overview active-${cutoffView}`}');
+  const cutoffOverviewStart = component.indexOf('className="budget-cutoff-overview"');
   // Their on-screen order comes from the dashboard layout; its default keeps this order.
   const startingBehaviorStart = component.indexOf('<label key="starting-amount" className="form-field budget-starting-mode">Starting amount behavior');
   assert.ok(categoryBudgetStart >= 0);
   assert.ok(cutoffOverviewStart > categoryBudgetStart);
   assert.ok(startingBehaviorStart > cutoffOverviewStart);
-  assert.match(component, /Cutoff Split Enabled/);
-  assert.match(component, /All Month/);
-  assert.match(component, /1st Cutoff Only/);
-  assert.match(component, /2nd Cutoff Only/);
+  assert.doesNotMatch(component, /setCutoffView|1st Cutoff Only|2nd Cutoff Only|Cutoff Split Enabled/);
   assert.match(component, /Manage Paydays/);
   assert.match(component, /1st Cutoff Split/);
   assert.match(component, /2nd Cutoff Split/);
@@ -413,7 +410,8 @@ test("expenses are saved to the account and card purchases are kept out", () => 
   assert.match(expenseLog, /from\("budget_expenses"\)\.insert/);
   assert.match(expenseLog, /Don&apos;t add credit card purchases here/);
   assert.match(expenseLog, /onConflict: "user_id,import_key", ignoreDuplicates: true/);
-  assert.match(component, /category\.system_key !== "credit_cards" && !loanCategoryIds\.has\(category\.id\)/);
+  assert.match(readFileSync("src/lib/expenses.ts", "utf8"), /category\.system_key !== "credit_cards" && !loanCategoryIds\.has\(category\.id\)/);
+  assert.match(component, /return categoryAcceptsExpenses\(category, loanCategoryIds\);/);
   assert.match(expenseMigration, /alter table public\.budget_expenses enable row level security/);
   assert.match(expenseMigration, /unique \(user_id, import_key\)/);
   assert.match(dashboard, /spent: groceryCategoryBudget\?\.actual \?\? currentBudget\.grocerySpend/);

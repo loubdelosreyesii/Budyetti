@@ -33,6 +33,12 @@ import {
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { CustomizeDashboardDrawer, CustomizeViewButton } from "@/components/customize-dashboard-drawer";
 import { DebtAnalytics } from "@/components/debt-analytics";
+import { GettingStarted, useInstalledToHomeScreen, useOnboardingHidden } from "@/components/getting-started";
+import { HealthScoreCard } from "@/components/health-score";
+import { InsightsCard, markRecapSeen, MonthRecapSheet, recapSeen } from "@/components/month-recap";
+import { addMonths, debtsFromData } from "@/lib/debt-payoff";
+import { debtPaidInMonth, healthScore, insightMessages, monthRecap, type MonthActuals } from "@/lib/insights";
+import { onboardingSteps, type OnboardingAction } from "@/lib/onboarding";
 import { defaultDashboardLayout, visibleDashboardTiles, type DashboardLayout, type DashboardTileId } from "@/lib/dashboard-layout";
 import { useDashboardLayout } from "@/lib/use-dashboard-layout";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -83,8 +89,10 @@ import {
   type ExpenseFormTarget,
 } from "@/components/expense-log";
 import {
+  acceptsExpenses as categoryAcceptsExpenses,
   archiveLegacyActuals,
   defaultExpenseDate,
+  lastDayOfMonth,
   localDate,
   planLegacyImport,
   readLegacyActuals,
@@ -176,6 +184,9 @@ export function BudgetModule({
   loading,
   dataError,
   onRefresh,
+  accountKey = "",
+  onNavigate,
+  onQuickAdd,
 }: {
   previewMode: boolean;
   currentDate: string;
@@ -188,6 +199,11 @@ export function BudgetModule({
   loading: boolean;
   dataError: string;
   onRefresh: () => Promise<void>;
+  /** Keeps per-account browser choices apart, such as hiding the checklist. */
+  accountKey?: string;
+  onNavigate?: (tab: "income" | "cards" | "groceries") => void;
+  /** Opens the app-wide Quick-add expense sheet. */
+  onQuickAdd?: () => void;
 }) {
   const [selectedMonth, setSelectedMonth] = useState(currentDate.slice(0, 7));
   const [allocationDraftState, setAllocationDraftState] = useState<{ month: string; values: Record<string, string> }>({ month: "", values: {} });
@@ -197,7 +213,6 @@ export function BudgetModule({
   const [planModeDraftState, setPlanModeDraftState] = useState<{ month: string; value: StartingAmountMode }>({ month: "", value: "carry_forward" });
   const [splitDraftState, setSplitDraftState] = useState<{ month: string; values: Record<string, AllocationSplit> }>({ month: "", values: {} });
   const [paydayDraftState, setPaydayDraftState] = useState<{ month: string; values: ReturnType<typeof normalizePaydayCutoffs> }>({ month: "", values: [] });
-  const [cutoffView, setCutoffView] = useState<CutoffView>("all");
   const [splitEditor, setSplitEditor] = useState<{ id: string; label: string; total: number; cutoff1Amount?: string } | null>(null);
   const [showPaydayManager, setShowPaydayManager] = useState(false);
   const [categoryDraft, setCategoryDraft] = useState<CategoryDraft>(createCategoryDraft());
@@ -232,6 +247,11 @@ export function BudgetModule({
     period: BudgetPeriodRange;
     carryForward: boolean;
   } | null>(null);
+  // The month whose recap is open, and the next-period setup waiting for it to close.
+  const [recapMonth, setRecapMonth] = useState<string | null>(null);
+  const [pendingSetup, setPendingSetup] = useState<typeof setup>(null);
+  const [onboardingHidden, hideOnboarding] = useOnboardingHidden(accountKey || "default");
+  const installedToHomeScreen = useInstalledToHomeScreen();
   const [savedLayout, saveLayout] = useDashboardLayout();
   // Non-null while the Customize drawer is open; the dashboard previews it.
   const [layoutDraft, setLayoutDraft] = useState<DashboardLayout | null>(null);
@@ -346,6 +366,118 @@ export function BudgetModule({
     () => calculateBudgetActuals({ month: selectedMonth, currency: defaultCurrency, ...data }),
     [data, defaultCurrency, selectedMonth],
   );
+
+  // Insights, health score and recap: all worked out from the data already loaded.
+  const monthlyDebtPayments = useMemo(() => debtsFromData({
+    loans: data.loans,
+    installments: data.loanInstallments,
+    cards,
+    statements,
+    cardPayments: data.cardPayments,
+    currency: actuals.currency,
+    today: currentDate,
+  }).debts.reduce((total, debt) => total + debt.minimumPayment, 0), [actuals.currency, cards, currentDate, data.cardPayments, data.loanInstallments, data.loans, statements]);
+
+  const monthInsights = useMemo(() => {
+    function periodOf(month: string) {
+      const plan = data.plans.find((row) => row.plan_month.slice(0, 7) === month);
+      return { start: plan?.period_start_date || `${month}-01`, end: plan?.period_end_date || lastDayOfMonth(month) };
+    }
+    function actualsOf(month: string): MonthActuals & { currency: string } {
+      return calculateBudgetActuals({ month, currency: defaultCurrency, nearLimitPercentage, ...data });
+    }
+    function healthOf(month: string, current: MonthActuals) {
+      const period = periodOf(month);
+      const asOf = currentDate < period.end ? currentDate : period.end;
+      const lastExpenseDate = data.expenses
+        .map((expense) => expense.spent_at)
+        .filter((date) => date <= asOf)
+        .sort()
+        .at(-1) ?? "";
+      return healthScore({ current, today: asOf, periodStart: period.start, periodEnd: period.end, monthlyDebtPayments, lastExpenseDate });
+    }
+    return { periodOf, actualsOf, healthOf };
+  }, [currentDate, data, defaultCurrency, monthlyDebtPayments, nearLimitPercentage]);
+
+  const highlights = useMemo(() => {
+    const current = monthInsights.actualsOf(selectedMonth);
+    const previousMonth = addMonths(selectedMonth, -1);
+    const period = monthInsights.periodOf(selectedMonth);
+    return {
+      health: monthInsights.healthOf(selectedMonth, current),
+      insights: insightMessages({
+        current,
+        previous: data.plans.some((plan) => plan.plan_month.slice(0, 7) === previousMonth) ? monthInsights.actualsOf(previousMonth) : null,
+        previousLabel: new Intl.DateTimeFormat(undefined, { month: "long" }).format(new Date(`${previousMonth}-01T00:00:00`)),
+        today: currentDate,
+        periodStart: period.start,
+        periodEnd: period.end,
+        format: (amount) => money(amount, current.currency),
+      }),
+    };
+  }, [currentDate, data.plans, monthInsights, selectedMonth]);
+
+  const recap = useMemo(() => {
+    if (!recapMonth) return null;
+    const current = monthInsights.actualsOf(recapMonth);
+    const previousMonth = addMonths(recapMonth, -1);
+    const hasPrevious = data.plans.some((plan) => plan.plan_month.slice(0, 7) === previousMonth);
+    return {
+      currency: current.currency,
+      health: monthInsights.healthOf(recapMonth, current),
+      summary: monthRecap({
+        current,
+        previous: hasPrevious ? monthInsights.actualsOf(previousMonth) : null,
+        debtPaid: debtPaidInMonth({ month: recapMonth, currency: current.currency, loanInstallments: data.loanInstallments, cardPayments: data.cardPayments }),
+      }),
+    };
+  }, [data.cardPayments, data.loanInstallments, data.plans, monthInsights, recapMonth]);
+
+  const lastMonth = addMonths(currentDate.slice(0, 7), -1);
+  const hasLastMonthPlan = data.plans.some((plan) => plan.plan_month.slice(0, 7) === lastMonth);
+
+  const recapAccount = accountKey || budgetOwnerId;
+
+  function openRecap(month: string) {
+    markRecapSeen(recapAccount, month);
+    setRecapMonth(month);
+  }
+
+  function closeRecap() {
+    setRecapMonth(null);
+    if (pendingSetup) {
+      setSetup(pendingSetup);
+      setPendingSetup(null);
+    }
+  }
+
+  // Once per month, the first visit offers last month's recap.
+  useEffect(() => {
+    if (previewMode || loading || !hasLastMonthPlan) return;
+    if (recapSeen(recapAccount, lastMonth)) return;
+    const timer = window.setTimeout(() => openRecap(lastMonth), 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the data finishes loading, not on every render.
+  }, [hasLastMonthPlan, lastMonth, loading, previewMode]);
+
+  const gettingStartedSteps = onboardingSteps({
+    incomeSources: data.incomeSources.length,
+    plans: data.plans.length,
+    expenses: data.expenses.length,
+    cards: cards.filter((card) => !card.deleted_at).length,
+    loans: data.loans.length,
+    groceryCarts: data.groceryCarts.length,
+    installedToHomeScreen,
+  });
+
+  function runOnboardingAction(action: OnboardingAction) {
+    if (action === "income" || action === "cards" || action === "groceries") onNavigate?.(action);
+    else if (action === "budget") openBudgetSetup();
+    else if (action === "quick-add") {
+      if (onQuickAdd) onQuickAdd();
+      else openExpense();
+    }
+  }
   const selectedExpenseTotals = expenseTotals({
     expenses: data.expenses,
     month: selectedMonth,
@@ -590,7 +722,7 @@ export function BudgetModule({
 
   /** Card and loan categories are counted from their own records, so they take no logged expenses. */
   function acceptsExpenses(category: BudgetCategory) {
-    return category.system_key !== "credit_cards" && !loanCategoryIds.has(category.id);
+    return categoryAcceptsExpenses(category, loanCategoryIds);
   }
 
   const expenseCategories = data.categories.filter((category) =>
@@ -925,11 +1057,13 @@ export function BudgetModule({
     await onRefresh();
     setShowCloseBudget(false);
     setClosingBudget(false);
-    setSetup({
+    // Show how the month went first; the next budget's setup opens when the recap closes.
+    setPendingSetup({
       sourcePlanId: selectedPlan.id,
       period: nextPeriod,
       carryForward: carryUnallocated,
     });
+    openRecap(selectedMonth);
   }
 
   function openBudgetSetup() {
@@ -1183,7 +1317,8 @@ export function BudgetModule({
           <label className="budget-month-control">Budget month
             <input required type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} />
           </label>
-          <button className={`button ${budgetTab === "expenses" ? "primary" : "secondary"}`} type="button" disabled={previewMode || !expenseCategories.length} onClick={() => openExpense()}><Plus size={15} /> Add expense</button>
+          {budgetTab === "expenses" && <button className="button primary" type="button" disabled={previewMode || !expenseCategories.length} onClick={() => openExpense()}><Plus size={15} /> Add expense</button>}
+          {budgetTab === "plan" && selectedPlan && isHistorical && <button className="button secondary" type="button" onClick={() => openRecap(selectedMonth)}>View recap</button>}
           {budgetTab === "plan" && (selectedPlan && selectedMonth === currentDate.slice(0, 7) && !selectedPlan.closed_at
             ? <button className="button primary" type="button" disabled={previewMode || loading || hasUnsavedChanges} onClick={() => {
                 setCloseBudgetError("");
@@ -1223,16 +1358,16 @@ export function BudgetModule({
       />}
 
       {budgetTab === "plan" && <>
-      <div className="budget-cutoff-toolbar">
-        <span className="budget-cutoff-enabled"><Check size={12} /> Cutoff Split Enabled</span>
-        <div role="group" aria-label="Budget cutoff filter">
-          <button type="button" className={cutoffView === "all" ? "active" : ""} onClick={() => setCutoffView("all")}>All Month</button>
-          <button type="button" className={cutoffView === "cutoff_1" ? "active" : ""} onClick={() => setCutoffView("cutoff_1")}>1st Cutoff Only</button>
-          <button type="button" className={cutoffView === "cutoff_2" ? "active" : ""} onClick={() => setCutoffView("cutoff_2")}>2nd Cutoff Only</button>
-        </div>
-        <button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button>
-        <CustomizeViewButton open={layoutDraft !== null} onClick={() => setLayoutDraft(layoutDraft ? null : savedLayout)} />
-      </div>
+      {(() => {
+        const showChecklist = !previewMode && !loading && !onboardingHidden;
+        const tiles: Record<string, ReactNode> = {
+          "getting-started": <GettingStarted key="getting-started" steps={gettingStartedSteps} onHide={hideOnboarding} onAction={runOnboardingAction} />,
+          "health-score": <HealthScoreCard key="health-score" health={highlights.health} />,
+          insights: <InsightsCard key="insights" insights={highlights.insights} hasPlan={Boolean(selectedPlan)} onShowRecap={!previewMode && hasLastMonthPlan ? () => openRecap(lastMonth) : undefined} />,
+        };
+        const order = visibleDashboardTiles(dashboardLayout, "highlights").filter((id) => id !== "getting-started" || showChecklist);
+        return <DashboardTileGrid className="budget-highlights-grid" label="Highlights" order={order} tiles={tiles} />;
+      })()}
       {(() => {
         const tiles: Record<string, ReactNode> = {
           "available-income": <BudgetMetric
@@ -1297,18 +1432,18 @@ export function BudgetModule({
         return <DashboardTileGrid className="budget-charts-grid" label="Budget charts" order={visibleDashboardTiles(dashboardLayout, "charts")} tiles={tiles} />;
       })()}
 
+      {breakdownTiles.length === 0 && <div className="budget-plan-actions"><button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button><CustomizeViewButton open={layoutDraft !== null} onClick={() => setLayoutDraft(layoutDraft ? null : savedLayout)} /></div>}
       {breakdownTiles.length > 0 && <div className="budget-main-grid">
         <section className="panel budget-section budget-allocation-panel">
-          <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see logged spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button className="button secondary small danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}><Trash2 size={14} /> Delete all custom</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button></div></div>
+          <div className="panel-heading"><div><div className="section-title"><WalletCards size={18} /><h2>Category Budget</h2></div><p>Set allocations and see logged spending together for {monthName(selectedMonth)}.</p></div><div className="budget-category-header-actions"><button type="button" className="button secondary small budget-toolbar-add-expense" disabled={previewMode || !expenseCategories.length} onClick={() => openExpense()}><Plus size={14} /> Add expense</button><button id="add-budget-category" className="button secondary small" disabled={previewMode} onClick={() => { setCategoryDraft(createCategoryDraft()); setShowCategoryForm(true); }}><Plus size={14} /> Add category</button><button type="button" className="button secondary small" disabled={planLocked} onClick={() => setShowPaydayManager(true)}>Manage Paydays</button><CustomizeViewButton open={layoutDraft !== null} onClick={() => setLayoutDraft(layoutDraft ? null : savedLayout)} /><button className="button secondary small danger-text" type="button" disabled={previewMode || !data.categories.some((category) => !category.system_key)} onClick={(event) => requestDeleteAllCustomCategories(event.currentTarget)}><Trash2 size={14} /> Delete all custom</button></div></div>
           <form onSubmit={(event) => void savePlan(event)}>
             {(() => {
               const tiles: Record<string, ReactNode> = {
-            "cutoff-split": <section key="cutoff-split" className={`budget-cutoff-overview active-${cutoffView}`} aria-label="Payday cutoff cash flow">
+            "cutoff-split": <section key="cutoff-split" className="budget-cutoff-overview" aria-label="Payday cutoff cash flow">
               <CutoffOverviewCard
                 title="All Month"
                 subtitle="Full-month cash flow"
                 view="all"
-                activeView={cutoffView}
                 currency={actuals.currency}
                 income={displayIncome}
                 allocated={allocationTotal}
@@ -1317,7 +1452,6 @@ export function BudgetModule({
                 title={paydayCutoffs[0].label}
                 subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[0].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
                 view="cutoff_1"
-                activeView={cutoffView}
                 currency={actuals.currency}
                 income={cutoffIncomes.cutoff1}
                 allocated={cutoffTotals.cutoff1}
@@ -1326,7 +1460,6 @@ export function BudgetModule({
                 title={paydayCutoffs[1].label}
                 subtitle={currencyIncomeSources.filter((source) => paydayCutoffs[1].incomeSourceIds.includes(source.id)).map((source) => source.name).join(" · ") || "50% of unassigned income"}
                 view="cutoff_2"
-                activeView={cutoffView}
                 currency={actuals.currency}
                 income={cutoffIncomes.cutoff2}
                 allocated={cutoffTotals.cutoff2}
@@ -1341,7 +1474,7 @@ export function BudgetModule({
             </label>,
             "category-budget": <Fragment key="category-budget">
             <div className="budget-category-table-wrap">
-              <table className={`budget-category-table cutoff-view-${cutoffView}`}>
+              <table className="budget-category-table">
                 <caption className="sr-only">Editable category allocations for {monthName(selectedMonth)}</caption>
                 <thead><tr><th scope="col">Category / Subcategory</th><th scope="col" className="budget-money-cell">Total Allocated</th><th scope="col" className="budget-money-cell cutoff-1-column">1st Cutoff Split</th><th scope="col" className="budget-money-cell cutoff-2-column">2nd Cutoff Split</th><th scope="col">Split Mode</th><th scope="col" className="budget-money-cell">Used / Actual</th><th scope="col" className="budget-money-cell">Remaining</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
@@ -1483,7 +1616,7 @@ export function BudgetModule({
             {hasInvalidSubcategoryAllocations && <p id="subcategory-allocation-error" className="budget-validation-error" role="alert">Subcategory allocations exceed their parent category budget.</p>}
             <div className="budget-save-bar">
               <span className={hasUnsavedChanges ? "budget-unsaved" : "budget-saved"} role="status"><i aria-hidden="true" />{hasUnsavedChanges ? "Unsaved Changes" : "All changes saved"}</span>
-              <span className="budget-cutoff-save-summary">Total Allocated: <strong>{money(cutoffView === "cutoff_1" ? cutoffTotals.cutoff1 : cutoffView === "cutoff_2" ? cutoffTotals.cutoff2 : allocationTotal, actuals.currency)}</strong> ({cutoffView === "cutoff_1" ? paydayCutoffs[0].label : cutoffView === "cutoff_2" ? paydayCutoffs[1].label : "All Month"})</span>
+              <span className="budget-cutoff-save-summary">Total Allocated: <strong>{money(allocationTotal, actuals.currency)}</strong></span>
               <div><button type="button" className="button secondary" disabled={planLocked || saving || !hasUnsavedChanges} onClick={discardPlanChanges}>Discard Changes</button>              <button type="submit" className="button primary" disabled={planLocked || saving || loading || !hasUnsavedChanges || allocationTotal > displayIncome || cardAllocationTotal > creditCardAllocation || hasInvalidSubcategoryAllocations}>{saving ? "Saving…" : "Save Monthly Plan"}</button></div>
             </div>
           </form>
@@ -1637,6 +1770,15 @@ export function BudgetModule({
           if (!closingBudget) setShowCloseBudget(false);
         }}
         onConfirm={() => void closeBudget()}
+      />}
+
+      {recapMonth && recap && <MonthRecapSheet
+        month={recapMonth}
+        recap={recap.summary}
+        health={recap.health}
+        currency={recap.currency}
+        doneLabel={pendingSetup ? "Set up next budget" : "Done"}
+        onClose={closeRecap}
       />}
 
       {expenseTarget && <ExpenseFormDialog
@@ -2301,7 +2443,6 @@ function CutoffOverviewCard({
   title,
   subtitle,
   view,
-  activeView,
   currency,
   income,
   allocated,
@@ -2309,14 +2450,13 @@ function CutoffOverviewCard({
   title: string;
   subtitle: string;
   view: CutoffView;
-  activeView: CutoffView;
   currency: string;
   income: number;
   allocated: number;
 }) {
   const remaining = roundMoney(income - allocated);
   const allocatedPercentage = income > 0 ? allocated / income * 100 : allocated > 0 ? 100 : 0;
-  return <article className={`panel budget-cutoff-card ${activeView !== "all" && activeView === view ? "selected" : ""} ${remaining < 0 ? "over" : ""}`} data-cutoff-view={view}>
+  return <article className={`panel budget-cutoff-card ${remaining < 0 ? "over" : ""}`} data-cutoff-view={view}>
     <div className="budget-cutoff-card-heading"><div><span>{title}</span><small>{subtitle}</small></div><b>{allocatedPercentage.toFixed(1)}% allocated</b></div>
     <div className="budget-cutoff-rows">
       <CutoffRow kind="income" icon={Wallet} label={view === "all" ? "Available Income" : "Income"} hint={view === "all" ? "All income for the month." : "Income that arrives in this cutoff."} value={money(income, currency)} />

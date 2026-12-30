@@ -2,16 +2,59 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { BudgetCategory, BudgetSubcategory } from "./budget.ts";
 import {
+  acceptsExpenses,
   archiveLegacyActuals,
   defaultExpenseDate,
+  frequentCategoryIds,
+  isPaymentMethod,
   lastDayOfMonth,
   localDate,
+  planCurrencyForMonth,
   planLegacyImport,
   readLegacyActuals,
   validateExpenseDraft,
 } from "./expenses.ts";
 
 const today = "2026-12-17";
+
+test("frequentCategoryIds ranks the last 60 days by use, then by most recent", () => {
+  const expenses = [
+    { category_id: "food", spent_at: "2026-12-16" },
+    { category_id: "food", spent_at: "2026-12-01" },
+    { category_id: "transport", spent_at: "2026-12-15" },
+    { category_id: "transport", spent_at: "2026-11-30" },
+    { category_id: "fun", spent_at: "2026-12-10" },
+    { category_id: "old", spent_at: "2026-09-01" },
+    { category_id: "old", spent_at: "2026-09-02" },
+    { category_id: "old", spent_at: "2026-09-03" },
+    { category_id: "cards", spent_at: "2026-12-16" },
+    { category_id: null, spent_at: "2026-12-16" },
+    { category_id: "future", spent_at: "2026-12-20" },
+  ];
+  const accepted = ["food", "transport", "fun", "old", "future"];
+  assert.deepEqual(frequentCategoryIds(expenses, accepted, today), ["food", "transport", "fun"]);
+  assert.deepEqual(frequentCategoryIds(expenses, accepted, today, 1), ["food"]);
+  assert.deepEqual(frequentCategoryIds([], accepted, today), []);
+});
+
+test("acceptsExpenses leaves out card and loan categories", () => {
+  const loanIds = new Set(["car"]);
+  assert.equal(acceptsExpenses({ id: "food", system_key: null }, loanIds), true);
+  assert.equal(acceptsExpenses({ id: "cards", system_key: "credit_cards" }, loanIds), false);
+  assert.equal(acceptsExpenses({ id: "car", system_key: null }, loanIds), false);
+});
+
+test("planCurrencyForMonth uses the month's plan or the default", () => {
+  const plans = [{ plan_month: "2026-12-01", currency: "USD" }];
+  assert.equal(planCurrencyForMonth(plans, "2026-12", "PHP"), "USD");
+  assert.equal(planCurrencyForMonth(plans, "2026-11", "PHP"), "PHP");
+});
+
+test("isPaymentMethod accepts only known methods", () => {
+  assert.equal(isPaymentMethod("e_wallet"), true);
+  assert.equal(isPaymentMethod("bitcoin"), false);
+  assert.equal(isPaymentMethod(null), false);
+});
 
 function memoryStorage(entries: Record<string, string>) {
   const values = new Map(Object.entries(entries));

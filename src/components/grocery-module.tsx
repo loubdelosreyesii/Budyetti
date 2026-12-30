@@ -22,7 +22,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { groceryPurchasePreview } from "@/lib/budget";
 import type { Database } from "@/lib/database.types";
-import { groceryItemCategory, selectCurrentGroceryCart } from "@/lib/grocery-cart";
+import {
+  estimateAtLastPrices,
+  groceryItemCategory,
+  lastPrices,
+  priceChange,
+  priceKey,
+  selectCurrentGroceryCart,
+  suggestedItemNames,
+  type PriceMemory,
+} from "@/lib/grocery-cart";
 import {
   normalizeGroceryRows,
   parseGroceryCsv,
@@ -332,6 +341,9 @@ export function GroceryModule({
     () => sortCarts(carts.filter((cart) => cart.id !== currentCart?.id)),
     [currentCart?.id, carts],
   );
+  // Latest price of everything bought in earlier carts, for the item form and cart estimates.
+  const priceMemory = useMemo(() => lastPrices(items, carts, activeCart?.id), [activeCart?.id, carts, items]);
+  const allPriceMemory = useMemo(() => lastPrices(items, carts), [carts, items]);
   const compareCurrencies = useMemo(
     () => [...new Set(carts.filter((cart) => cart.status === "completed").map((cart) => cart.currency))].sort(),
     [carts],
@@ -1342,6 +1354,19 @@ export function GroceryModule({
             <label className={`grocery-radio-card ${cartDraft.startWith === "reuse" ? "selected" : ""}`}><input type="radio" name="startWith" checked={cartDraft.startWith === "reuse"} disabled={!carts.length} onChange={() => setCartDraft({ ...cartDraft, startWith: "reuse" })} /><span><strong>Reuse a previous cart</strong><small>Copy items from a past cart.</small></span></label>
           </fieldset>
           {cartDraft.startWith === "reuse" && carts.length > 0 && <label className="form-field">Previous cart<select value={cartForReuse || previousCarts[0]?.id || carts[0].id} onChange={(event) => setCartForReuse(event.target.value)}>{sortCarts(carts).map((cart) => <option key={cart.id} value={cart.id}>{dateLabel(cart.start_date)} – {dateLabel(cart.end_date)} · {cart.name}</option>)}</select></label>}
+          {cartDraft.startWith === "reuse" && carts.length > 0 && (() => {
+            const sourceId = cartForReuse || previousCarts[0]?.id || carts[0].id;
+            const sourceItems = items.filter((item) => item.cart_id === sourceId);
+            if (!sourceItems.length) return null;
+            const estimate = estimateAtLastPrices(sourceItems, allPriceMemory);
+            const impact = budgetStatus?.configured ? groceryPurchasePreview(budgetStatus.allocated, budgetStatus.spent, estimate) : null;
+            return <p className={`grocery-cart-estimate ${impact && impact.overBy > 0 ? "over" : ""}`} role="status">
+              Estimated total ≈ <strong>{money(estimate, cartDraft.currency)}</strong> at the latest prices for {sourceItems.length} {sourceItems.length === 1 ? "item" : "items"}.
+              {impact && (impact.overBy > 0
+                ? <> That&apos;s {money(impact.overBy, cartDraft.currency)} over your grocery budget.</>
+                : <> {money(impact.remaining, cartDraft.currency)} of your grocery budget would be left.</>)}
+            </p>;
+          })()}
           <div className="grocery-form-actions"><button type="button" className="button secondary" onClick={() => setScreen("overview")}>Cancel</button><button type="submit" className="button primary" disabled={saving}>{saving ? "Creating…" : "Create cart"}</button></div>
         </form>
       </section>}
@@ -1491,7 +1516,7 @@ export function GroceryModule({
 
       {editingItem && <div className="modal-backdrop grocery-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingItem(null); }}><section className="modal-card grocery-item-drawer" role="dialog" aria-modal="true" aria-labelledby="grocery-item-title">
         <SheetHeader titleId="grocery-item-title" title="Edit grocery item" description="Update item details and price." onCancel={() => setEditingItem(null)} done={{ label: saving ? "Saving…" : "Save", form: "grocery-item-form", disabled: saving }} />
-        <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={saveItem} currency={activeCart?.currency ?? "PHP"} />
+        <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={saveItem} currency={activeCart?.currency ?? "PHP"} memory={priceMemory} />
       </section></div>}
       {screen === "manage" && !editingItem && <AddItemDrawer
         itemDraft={itemDraft}
@@ -1499,6 +1524,7 @@ export function GroceryModule({
         saving={saving}
         onSave={saveItem}
         currency={activeCart?.currency ?? "PHP"}
+        memory={priceMemory}
         visible={showAddItem}
         onClose={() => { setShowAddItem(false); setItemDraft(emptyItemDraft); }}
       />}
@@ -1583,18 +1609,38 @@ function ItemEditor({
   saving,
   onSave,
   currency,
+  memory,
 }: {
   itemDraft: ItemDraft;
   setItemDraft: (draft: ItemDraft) => void;
   saving: boolean;
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   currency: string;
+  /** Latest prices from earlier carts, for suggestions and the price hint. */
+  memory?: ReadonlyMap<string, PriceMemory>;
 }) {
   const subtotal = Number(itemDraft.quantity || 0) * Number(itemDraft.unit_price || 0);
+  const remembered = memory?.get(priceKey(itemDraft.name));
+  const typedPrice = Number(itemDraft.unit_price);
+  const change = remembered && itemDraft.unit_price !== "" && Number.isFinite(typedPrice) ? priceChange(typedPrice, remembered.unitPrice) : null;
+  const suggestions = memory ? suggestedItemNames(memory) : [];
   return <form id="grocery-item-form" className="form-stack grocery-item-form" onSubmit={onSave}>
-    <label className="form-field">Item name<input required maxLength={100} value={itemDraft.name} onChange={(event) => setItemDraft({ ...itemDraft, name: event.target.value })} placeholder="e.g. Bananas" /></label>
+    <label className="form-field">Item name<input required maxLength={100} list={suggestions.length ? "grocery-item-names" : undefined} autoComplete="off" value={itemDraft.name} onChange={(event) => {
+      const name = event.target.value;
+      const match = memory?.get(priceKey(name));
+      // Picking a remembered item fills in its unit and last price; a typed price is kept.
+      setItemDraft(match && itemDraft.unit_price === ""
+        ? { ...itemDraft, name, unit: units.includes(match.unit) ? match.unit : itemDraft.unit, unit_price: String(match.unitPrice) }
+        : { ...itemDraft, name });
+    }} placeholder="e.g. Bananas" /></label>
+    {suggestions.length > 0 && <datalist id="grocery-item-names">{suggestions.map((name) => <option key={name} value={name} />)}</datalist>}
     <div className="form-grid"><label className="form-field">Quantity<input required type="number" min="0.001" step="0.001" value={itemDraft.quantity} onChange={(event) => setItemDraft({ ...itemDraft, quantity: event.target.value })} /></label><label className="form-field">Unit<select value={itemDraft.unit} onChange={(event) => setItemDraft({ ...itemDraft, unit: event.target.value })}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label></div>
-    <label className="form-field">Unit price ({currency})<input required type="number" min="0" step="0.01" value={itemDraft.unit_price} onChange={(event) => setItemDraft({ ...itemDraft, unit_price: event.target.value })} placeholder="0.00" /></label>
+    <label className="form-field">Unit price ({currency})<input required type="number" min="0" step="0.01" value={itemDraft.unit_price} onChange={(event) => setItemDraft({ ...itemDraft, unit_price: event.target.value })} placeholder="0.00" aria-describedby={remembered ? "grocery-price-memory" : undefined} /></label>
+    {remembered && <p id="grocery-price-memory" className={`grocery-price-memory ${change?.direction ?? "same"}`}>
+      Last time {money(remembered.unitPrice, currency)} / {remembered.unit} ({dateLabel(remembered.date)})
+      {change && change.direction !== "same" && <strong> · {change.direction === "up" ? "↑" : "↓"} {money(Math.abs(change.change), currency)} vs last time</strong>}
+      {(!change || change.direction === "same") && remembered.previousPrice !== null && remembered.previousPrice !== remembered.unitPrice && <span> · was {money(remembered.previousPrice, currency)} before</span>}
+    </p>}
     <label className="form-field">Subtotal<input readOnly value={money(subtotal, currency)} /></label>
     <div className="modal-actions sheet-desktop-only"><button className="button primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save item"}</button></div>
   </form>;
@@ -1608,19 +1654,21 @@ function AddItemDrawer({
   currency,
   visible,
   onClose,
+  memory,
 }: {
   itemDraft: ItemDraft;
   setItemDraft: (draft: ItemDraft) => void;
   saving: boolean;
   onSave: (event: React.FormEvent<HTMLFormElement>) => void;
   currency: string;
+  memory?: ReadonlyMap<string, PriceMemory>;
   visible: boolean;
   onClose: () => void;
 }) {
   if (!visible) return null;
   return <div className="modal-backdrop grocery-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="modal-card grocery-item-drawer" role="dialog" aria-modal="true" aria-labelledby="grocery-item-title">
     <SheetHeader titleId="grocery-item-title" title="Add grocery item" description="Add an item to this cart." onCancel={onClose} done={{ label: saving ? "Saving…" : "Add", form: "grocery-item-form", disabled: saving }} />
-    <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={onSave} currency={currency} />
+    <ItemEditor itemDraft={itemDraft} setItemDraft={setItemDraft} saving={saving} onSave={onSave} currency={currency} memory={memory} />
   </section></div>;
 }
 

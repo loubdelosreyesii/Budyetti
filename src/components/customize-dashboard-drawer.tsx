@@ -8,6 +8,9 @@ import {
   PiggyBank,
   Donut,
   GripVertical,
+  HeartPulse,
+  Lightbulb,
+  ListChecks,
   LayoutGrid,
   LayoutList,
   ListTree,
@@ -16,6 +19,7 @@ import {
   Rows3,
   Scale,
   Settings2,
+  Sparkles,
   Split,
   WalletCards,
   X,
@@ -33,6 +37,9 @@ import {
 } from "@/lib/dashboard-layout";
 
 const TILE_ICONS: Record<DashboardTileId, typeof WalletCards> = {
+  "getting-started": ListChecks,
+  "health-score": HeartPulse,
+  insights: Lightbulb,
   "available-income": WalletCards,
   "remaining-funds": PiggyBank,
   "unallocated-income": Scale,
@@ -46,6 +53,7 @@ const TILE_ICONS: Record<DashboardTileId, typeof WalletCards> = {
 };
 
 const SECTION_ICONS: Record<DashboardSectionId, typeof WalletCards> = {
+  highlights: Sparkles,
   summary: LayoutGrid,
   charts: ChartColumn,
   breakdown: ListTree,

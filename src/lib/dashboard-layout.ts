@@ -5,9 +5,12 @@
 export const DASHBOARD_LAYOUT_STORAGE_KEY = "overview_dashboard_config_v1";
 
 export type DashboardDensity = "comfortable" | "compact";
-export type DashboardSectionId = "summary" | "charts" | "breakdown";
+export type DashboardSectionId = "highlights" | "summary" | "charts" | "breakdown";
 
 export type DashboardTileId =
+  | "getting-started"
+  | "health-score"
+  | "insights"
   | "available-income"
   | "remaining-funds"
   | "unallocated-income"
@@ -28,12 +31,16 @@ export type DashboardLayout = {
 };
 
 export const DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string }[] = [
+  { id: "highlights", label: "Highlights" },
   { id: "summary", label: "Summary Cards" },
   { id: "charts", label: "Charts & Analytics" },
   { id: "breakdown", label: "Detailed Breakdown" },
 ];
 
 export const DASHBOARD_TILE_LABELS: Record<DashboardTileId, string> = {
+  "getting-started": "Getting Started Checklist",
+  "health-score": "Budget Health Score",
+  insights: "Insights",
   "available-income": "Available Income",
   "remaining-funds": "Remaining Funds",
   "unallocated-income": "Unallocated Income",
@@ -49,6 +56,7 @@ export const DASHBOARD_TILE_LABELS: Record<DashboardTileId, string> = {
 // Default order follows the dashboard's original layout, so the first visit
 // looks exactly as it did before preferences existed.
 const DEFAULT_ORDER: Record<DashboardSectionId, DashboardTileId[]> = {
+  highlights: ["getting-started", "health-score", "insights"],
   summary: ["available-income", "remaining-funds", "unallocated-income", "actual-spending"],
   charts: ["income-distribution", "budget-allocation", "income-vs-budget"],
   breakdown: ["cutoff-split", "starting-amount", "category-budget"],
@@ -59,6 +67,7 @@ export function defaultDashboardLayout(): DashboardLayout {
     version: 1,
     density: "comfortable",
     sections: {
+      highlights: DEFAULT_ORDER.highlights.map((id) => ({ id, visible: true })),
       summary: DEFAULT_ORDER.summary.map((id) => ({ id, visible: true })),
       charts: DEFAULT_ORDER.charts.map((id) => ({ id, visible: true })),
       breakdown: DEFAULT_ORDER.breakdown.map((id) => ({ id, visible: true })),

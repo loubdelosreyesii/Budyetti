@@ -37,6 +37,7 @@ import { BudgetModule, CardPaymentsPanel } from "@/components/budget-module";
 import { IncomeManagement } from "@/components/income-management";
 import { SheetHeader } from "@/components/sheet-header";
 import { LoanManagement } from "@/components/loan-management";
+import { expenseCategoriesFor, QuickAddExpense } from "@/components/quick-add-expense";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   calculateBudgetActuals,
@@ -206,6 +207,7 @@ export function Dashboard({
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const importRun = useRef(0);
   const budget = useBudgetData(previewMode);
@@ -259,6 +261,18 @@ export function Dashboard({
     if (path && locationTab !== tab) window.history.pushState(null, "", path);
     if (!path && locationTab) window.history.pushState(null, "", "/dashboard");
   }, [tab]);
+
+  // The Home Screen shortcut "Add expense" opens /dashboard?quick=expense.
+  useEffect(() => {
+    if (previewMode || budget.loading) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("quick") !== "expense") return;
+    params.delete("quick");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    const timer = window.setTimeout(() => setQuickAddOpen(true), 0);
+    return () => window.clearTimeout(timer);
+  }, [budget.loading, previewMode]);
 
   useEffect(() => {
     function syncTabWithLocation() {
@@ -796,6 +810,8 @@ export function Dashboard({
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{navItems.find((item) => item.id === tab)?.title}</strong></div>
           <div className="topbar-right">
             <span className="private-pill"><span /> Private workspace</span>
+            {/* Overview has its own Add expense button in the page heading. */}
+            {!previewMode && tab !== "overview" && expenseCategoriesFor(budgetData).length > 0 && <button type="button" className="button primary topbar-quick-add" title="Add expense (Ctrl+K)" onClick={() => setQuickAddOpen(true)}><Plus size={16} /> Add expense</button>}
             <ThemeToggle />
             <button className="icon-button" aria-label="Help" title="Help"><CircleHelp size={18} /></button>
             {/* Phones only: Settings leaves the tab bar (iOS allows five tabs) and opens from here. */}
@@ -1031,8 +1047,23 @@ export function Dashboard({
           loading={budget.loading}
           dataError={budget.error}
           onRefresh={budget.refresh}
+          accountKey={userEmail}
+          onNavigate={(next) => { setTab(next); setError(""); }}
+          onQuickAdd={() => setQuickAddOpen(true)}
         />}
       </main>
+
+      {!previewMode && <QuickAddExpense
+        open={quickAddOpen}
+        onOpenChange={setQuickAddOpen}
+        data={budgetData}
+        currentDate={currentDate}
+        defaultCurrency={defaultCurrency}
+        onSaved={async (message) => {
+          await budget.refresh();
+          setNotice(message);
+        }}
+      />}
 
       <nav className="mobile-nav" aria-label="Mobile navigation">{mobileNavItems.map(({ id, title, icon: Icon }) => <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setError(""); }}><Icon size={24} /><span>{title}</span></button>)}</nav>
 

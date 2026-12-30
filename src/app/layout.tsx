@@ -13,6 +13,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Budyetti — Credit card budgeting",
   description: "Private-by-design credit card budgeting. Review first, save only what you confirm.",
+  // Opened from the iPhone Home Screen, Budyetti runs full-screen without Safari's bars.
+  appleWebApp: { capable: true, title: "Budyetti", statusBarStyle: "default" },
 };
 
 // `viewportFit: "cover"` lets pages read the iPhone safe-area insets (notch, home
