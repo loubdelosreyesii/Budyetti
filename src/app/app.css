@@ -1031,18 +1031,26 @@
   .budget-cutoff-toolbar > div button { min-height: 30px; padding: 0 10px; border-radius: 6px; color: var(--sys-label-2); font-size: 13px; font-weight: 700; }
   .budget-cutoff-toolbar > div button.active { background: var(--sys-bg-elevated); color: var(--sys-tint); box-shadow: 0 1px 4px rgba(48,64,86,0.12); }
   .budget-cutoff-overview { position: sticky; top: 58px; z-index: 7; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: -8px 0 14px; padding: 8px 0; background: var(--sys-material); box-shadow: 0 10px 14px -14px rgba(45,60,82,0.35); backdrop-filter: blur(8px); }
-  .budget-cutoff-card { min-width: 0; padding: 14px; border-radius: 10px; }
+  .budget-cutoff-card { min-width: 0; padding: 12px; border: 1px solid var(--sys-border); border-radius: var(--radius-card); background: var(--sys-bg-elevated); }
   .budget-cutoff-card.selected { border-color: var(--sys-tint-border); box-shadow: 0 0 0 2px rgba(11,110,79,0.08); }
   .budget-cutoff-card.over { border-color: var(--sys-red); background: var(--sys-bg-elevated); }
-  .budget-cutoff-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .budget-cutoff-card-heading { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 0.5px solid var(--sys-separator); }
   .budget-cutoff-card-heading > div { display: grid; min-width: 0; gap: 2px; }
   .budget-cutoff-card-heading span { color: var(--sys-label); font-size: 15px; font-weight: 700; }
   .budget-cutoff-card-heading small { overflow: hidden; color: var(--sys-label-2); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-  .budget-cutoff-card-heading b { flex: 0 0 auto; color: var(--sys-tint); font-size: 12px; }
-  .budget-cutoff-card > div:last-child { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-  .budget-cutoff-card > div:last-child > span { display: grid; min-width: 0; gap: 3px; }
-  .budget-cutoff-card > div:last-child small { color: var(--sys-label-2); font-size: 12px; }
-  .budget-cutoff-card > div:last-child strong { color: var(--sys-label); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .budget-cutoff-card-heading b { color: var(--sys-tint); font-size: 13px; font-weight: 600; }
+  .budget-cutoff-rows { display: grid; }
+  .budget-cutoff-row { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px 0 0; }
+  .budget-cutoff-icon { position: relative; display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--sys-tint-soft); color: var(--sys-tint); cursor: help; }
+  .budget-cutoff-row.over .budget-cutoff-icon { background: var(--sys-red-soft); color: var(--sys-red); }
+  /* Tooltip: shown on hover, keyboard focus, or a tap (which focuses the button). */
+  .budget-cutoff-tip { position: absolute; top: 50%; left: calc(100% + 8px); z-index: 20; display: grid; width: max-content; max-width: 220px; gap: 2px; padding: 8px 10px; border-radius: var(--radius-control); background: var(--sys-bg-elevated); box-shadow: var(--sys-shadow), 0 0 0 0.5px var(--sys-separator); color: var(--sys-label-2); font-size: 12px; font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; opacity: 0; visibility: hidden; transform: translateY(-50%); transition: opacity .12s ease, visibility .12s; pointer-events: none; }
+  .budget-cutoff-tip strong { color: var(--sys-label); font-size: 13px; font-weight: 600; }
+  .budget-cutoff-tip-value { color: var(--sys-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .budget-cutoff-icon:hover .budget-cutoff-tip,.budget-cutoff-icon:focus .budget-cutoff-tip { opacity: 1; visibility: visible; }
+  /* The last card's tooltips open to the left so they stay on screen. */
+  .budget-cutoff-card:last-child .budget-cutoff-tip { right: calc(100% + 8px); left: auto; }
+  .budget-cutoff-row > strong { min-width: 0; overflow: hidden; color: var(--sys-label); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
   .budget-metric { display: grid; min-width: 0; min-height: 108px; align-content: start; gap: 5px; padding: 20px; border: 0; border-radius: var(--radius-card); background: var(--sys-bg-elevated); }
   .budget-metric-heading { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
   .budget-metric-label { display: inline-flex; min-width: 0; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; white-space: nowrap; }
@@ -1624,7 +1632,6 @@
     .budget-cutoff-toolbar > div button { flex: 1; min-height: 36px; padding: 0 4px; font-size: 12px; }
     .budget-cutoff-overview { display: flex; gap: 8px; margin-bottom: 10px; padding: 8px 2px 12px; overflow-x: auto; scroll-padding-inline: 2px; scroll-snap-type: x mandatory; overscroll-behavior-inline: contain; scrollbar-width: thin; }
     .budget-cutoff-overview .budget-cutoff-card { flex: 0 0 calc(100% - 12px); scroll-snap-align: center; }
-    .budget-cutoff-card > div:last-child strong { font-size: 14px; }
     .budget-payday-editors { grid-template-columns: 1fr; }
     .budget-split-presets { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .budget-split-inputs { grid-template-columns: 1fr; }
@@ -1634,17 +1641,17 @@
   }
   @media (max-width: 639px) {
     .budget-cutoff-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-bottom: 10px; padding: 8px 0; overflow: visible; scroll-snap-type: none; }
-    .budget-cutoff-overview .budget-cutoff-card { flex: none; min-width: 0; padding: 8px 6px; border-radius: 8px; }
-    .budget-cutoff-card-heading { display: grid; grid-template-columns: 1fr; gap: 3px; margin-bottom: 6px; }
+    .budget-cutoff-overview .budget-cutoff-card { flex: none; min-width: 0; padding: 8px 5px; border-radius: 10px; }
+    .budget-cutoff-card-heading { gap: 1px; padding-bottom: 6px; }
     .budget-cutoff-card-heading > div { display: block; min-width: 0; }
     .budget-cutoff-card-heading span { display: block; overflow: hidden; font-size: 13px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
     .budget-cutoff-card-heading small { display: none; }
     .budget-cutoff-card-heading b { font-size: 12px; line-height: 1.2; white-space: nowrap; }
-    .budget-cutoff-card > div:last-child { grid-template-columns: 1fr; gap: 3px; }
-    .budget-cutoff-card > div:last-child > span { gap: 1px; }
-    .budget-cutoff-card > div:last-child small { font-size: 12px; line-height: 1.2; }
-    .budget-cutoff-card > div:last-child strong { font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
-    .budget-cutoff-card > div:last-child > span:last-child strong { font-size: 14px; font-weight: 700; }
+    .budget-cutoff-row { gap: 5px; padding: 6px 0 0; }
+    .budget-cutoff-icon { width: 22px; height: 22px; border-radius: 6px; }
+    .budget-cutoff-icon > svg { width: 13px; height: 13px; }
+    .budget-cutoff-tip { max-width: 170px; }
+    .budget-cutoff-row > strong { font-size: 13px; letter-spacing: -.2px; line-height: 1.2; }
     .budget-category-table tbody > tr.budget-category-row-card { grid-template-areas: "category category category category category category category category category category category category" "allocated allocated allocated allocated actual actual actual actual remaining remaining remaining remaining" "toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle"; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 8px 0; margin: 8px 0; padding: 12px; border-radius: 12px; }
     .budget-category-table tbody > tr.budget-category-row-card.splits-open { grid-template-areas: "category category category category category category category category category category category category" "allocated allocated allocated allocated actual actual actual actual remaining remaining remaining remaining" "toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle toggle" "splitfirst splitfirst splitfirst splitfirst splitsecond splitsecond splitsecond splitsecond splitmode splitmode splitmode splitmode"; }
     .budget-category-table tbody > tr.budget-category-row-card > td { min-height: 0; gap: 2px; }

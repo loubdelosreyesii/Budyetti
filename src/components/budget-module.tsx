@@ -27,8 +27,10 @@ import {
   Archive,
   ReceiptText,
   Scale,
+  Wallet,
+  ChartPie,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { CustomizeDashboardDrawer, CustomizeViewButton } from "@/components/customize-dashboard-drawer";
 import { DebtAnalytics } from "@/components/debt-analytics";
 import { defaultDashboardLayout, visibleDashboardTiles, type DashboardLayout, type DashboardTileId } from "@/lib/dashboard-layout";
@@ -2316,8 +2318,35 @@ function CutoffOverviewCard({
   const allocatedPercentage = income > 0 ? allocated / income * 100 : allocated > 0 ? 100 : 0;
   return <article className={`panel budget-cutoff-card ${activeView !== "all" && activeView === view ? "selected" : ""} ${remaining < 0 ? "over" : ""}`} data-cutoff-view={view}>
     <div className="budget-cutoff-card-heading"><div><span>{title}</span><small>{subtitle}</small></div><b>{allocatedPercentage.toFixed(1)}% allocated</b></div>
-    <div><span><small>{view === "all" ? "Available Income" : "Income"}</small><strong>{money(income, currency)}</strong></span><span><small>Allocated</small><strong>{money(allocated, currency)}</strong></span><span><small>{remaining < 0 ? "Over-allocated" : "Unallocated / Remaining"}</small><strong className={remaining < 0 ? "budget-over-limit" : ""}>{money(remaining, currency)}</strong></span></div>
+    <div className="budget-cutoff-rows">
+      <CutoffRow kind="income" icon={Wallet} label={view === "all" ? "Available Income" : "Income"} hint={view === "all" ? "All income for the month." : "Income that arrives in this cutoff."} value={money(income, currency)} />
+      <CutoffRow kind="allocated" icon={ChartPie} label="Allocated" hint={`Planned in your categories${view === "all" ? " this month" : " for this cutoff"} — ${allocatedPercentage.toFixed(1)}% of income.`} value={money(allocated, currency)} />
+      <CutoffRow kind="remaining" icon={PiggyBank} label={remaining < 0 ? "Over-allocated" : "Unallocated / Remaining"} hint={remaining < 0 ? "You planned more than this income. Lower an allocation to balance it." : "Income not yet assigned to a category."} value={money(remaining, currency)} over={remaining < 0} />
+    </div>
   </article>;
+}
+
+/** One icon row of a cutoff card; the label is for hover and screen readers, the icon shows it on screen. */
+/**
+ * One icon row of a cutoff card. The icon is a small button: hovering, focusing or tapping it
+ * shows what the amount means. Screen readers get the label with the amount.
+ */
+function CutoffRow({ kind, icon: Icon, label, hint, value, over = false }: {
+  kind: "income" | "allocated" | "remaining";
+  icon: typeof Wallet;
+  label: string;
+  hint: string;
+  value: string;
+  over?: boolean;
+}) {
+  const tipId = useId();
+  return <div className={`budget-cutoff-row ${kind}${over ? " over" : ""}`}>
+    <button type="button" className="budget-cutoff-icon" aria-label={label} aria-describedby={tipId}>
+      <Icon size={18} aria-hidden="true" />
+      <span className="budget-cutoff-tip" id={tipId} role="tooltip"><strong>{label}</strong><span>{hint}</span><span className="budget-cutoff-tip-value">{value}</span></span>
+    </button>
+    <strong className={over ? "budget-over-limit" : undefined}>{value}</strong>
+  </div>;
 }
 
 /**

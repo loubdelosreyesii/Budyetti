@@ -65,7 +65,15 @@ test("owners can send the invite to Messenger and the link pre-fills the code", 
   assert.match(drawer, /window\.open\("https:\/\/www\.messenger\.com\/", "_blank", "noopener"\)/);
   assert.match(drawer, /navigator\.share\(\{ title: cartName, text: message, url: link \}\)/);
   assert.match(page, /initialCode=\{typeof query\.code === "string" \? query\.code : ""\}/);
-  assert.match(page, /openGraph: \{/);
+  assert.match(page, /export async function generateMetadata/);
+  assert.match(page, /\/api\/grocery-share\/invite-image\?code=\$\{code\}/);
+  assert.match(page, /card: "summary_large_image"/);
+  const image = readFileSync("src/app/api/grocery-share/invite-image/route.tsx", "utf8");
+  assert.match(image, /import \{ ImageResponse \} from "next\/og";/);
+  assert.match(image, /normalizeAccessCode\(request\.nextUrl\.searchParams\.get\("code"\)/);
+  assert.match(image, /Join shared grocery list/);
+  assert.match(image, /Join list &amp; start editing/);
+  assert.match(image, /width: 1200, height: 630/);
   assert.match(login, /normalizeAccessCode\(initialCode\)/);
 });
 

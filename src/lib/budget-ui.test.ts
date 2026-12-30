@@ -87,11 +87,27 @@ test("budget mobile cutoff cards and actual controls stay visible without overfl
 test("budget cutoff cards use a compact three-column layout below 640px", () => {
   assert.match(styles, /@media \(max-width: 639px\)/);
   assert.match(styles, /\.budget-cutoff-overview \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\);[^}]*overflow: visible;[^}]*scroll-snap-type: none;/);
-  assert.match(styles, /\.budget-cutoff-card-heading \{ display: grid; grid-template-columns: 1fr;/);
   assert.match(styles, /\.budget-cutoff-card-heading small \{ display: none;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child \{ grid-template-columns: 1fr; gap: 3px;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child strong \{ font-size: 13px; font-variant-numeric: tabular-nums;/);
-  assert.match(styles, /\.budget-cutoff-card > div:last-child > span:last-child strong \{ font-size: 14px; font-weight: 700;/);
+  assert.match(styles, /\.budget-cutoff-icon \{ width: 22px; height: 22px;/);
+  assert.match(styles, /\.budget-cutoff-row > strong \{ font-size: 13px;/);
+  assert.doesNotMatch(styles, /\.budget-cutoff-card > div:last-child/);
+});
+
+test("cutoff cards show icon rows for income, allocated and remaining", () => {
+  // Wallet, pie and piggy-bank icons replace the text labels, which stay for hover and screen readers.
+  assert.match(component, /<CutoffRow kind="income" icon=\{Wallet\} label=\{view === "all" \? "Available Income" : "Income"\}/);
+  assert.match(component, /<CutoffRow kind="allocated" icon=\{ChartPie\} label="Allocated"/);
+  assert.match(component, /<CutoffRow kind="remaining" icon=\{PiggyBank\} label=\{remaining < 0 \? "Over-allocated" : "Unallocated \/ Remaining"\}/);
+  // Hover, focus or tap on an icon shows what the amount means.
+  assert.match(component, /<button type="button" className="budget-cutoff-icon" aria-label=\{label\} aria-describedby=\{tipId\}>/);
+  assert.match(component, /<span className="budget-cutoff-tip" id=\{tipId\} role="tooltip">/);
+  assert.match(component, /Income not yet assigned to a category\./);
+  assert.match(component, /You planned more than this income\./);
+  assert.match(styles, /\.budget-cutoff-icon:hover \.budget-cutoff-tip,\.budget-cutoff-icon:focus \.budget-cutoff-tip \{ opacity: 1; visibility: visible; \}/);
+  assert.match(styles, /\.budget-cutoff-icon \{ position: relative; display: grid; width: 32px; height: 32px;[^}]*background: var\(--sys-tint-soft\); color: var\(--sys-tint\);/);
+  // Only the heading has a divider; the three rows sit together without lines between them.
+  assert.match(styles, /\.budget-cutoff-row \{ display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px 0 0; \}/);
+  assert.match(styles, /\.budget-cutoff-row\.over \.budget-cutoff-icon \{ background: var\(--sys-red-soft\); color: var\(--sys-red\); \}/);
 });
 
 test("budget item cards collapse into two compact rows below 640px", () => {
